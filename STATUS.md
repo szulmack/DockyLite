@@ -1,0 +1,92 @@
+# Docky Lite status
+
+- Confirmed Intel macOS Ventura 13.7.8 and Swift 5.8.1 Command Line Tools.
+- Read the Docky 0.9.7 tile format and compared the local active profile against its top-level lists. They match. Finder is supplied separately.
+- Added local-only import and persistence. Reference, build output and local state are ignored by Git.
+- Next milestone is a launchable bottom-centered AppKit panel. Native Dock preferences have not been changed.
+
+## Launchable build
+
+- Built and ad-hoc signed an x86_64 Ventura bundle at `Build/Docky Lite.app`.
+- Implemented the floating panel, running-app group, app grids, Downloads fan, local editing, optional Accessibility and a per-session native Dock watchdog.
+- Passed 23 layout, persistence and mocked recovery assertions. The private source file and the live Dock were untouched.
+- The first direct GUI smoke run exited before reporting a result. Next is Launch Services verification and final packaging checks.
+
+## Final verification
+
+- Confirmed the hardware model is MacBookPro14,3. Rebuilt the final bundle with Swift 5.8.1 and validated the Info.plist and code signature. The executable is x86_64 with a macOS 13.0 minimum.
+- `./test.sh` passed 27 assertions, including the exact saved tile IDs and folder member order, local persistence, restoration of absent preference keys, stale recovery and watchdog recovery after a fixture owner was killed.
+- `./test.sh --gui` reached the GUI launch but Launch Services returned `-10822` in the Codex session. The desktop automation service was also unavailable. A live panel, Multi-Display/Spaces behavior, app clicks, drag interactions and Accessibility window switching remain unverified. Run `./test.sh --gui` from Terminal in the logged-in macOS desktop session, then use the README for normal launch.
+- No live native Dock preference writes or Dock restarts were performed. The optional hiding path was tested only with mock preferences. No login items, system installation, commits, uploads or billing changes were made.
+
+## Appearance and folder refinement
+
+- The blank tiles in the first screenshots came from saved identifiers that Launch Services could not resolve. The dock and folder grids now show app bundles with an executable and exclude background-only applications. Original pins and members are retained locally and stay in their saved order.
+- Added a mask to the AppKit material itself, tightened the folder previews and indicators, and gave the folder grid an anchored rollout with an optional inline mode. Downloads now fans individual file icons and filename chips out of its tile in a clear panel.
+- Remote Desktop Commander listed this Mac as offline. Work continued directly on the Intel Mac. The usage skill could read live limits but found no control socket for an automatic watcher in this session.
+
+### Refinement verification
+
+- Rebuilt and signed the Intel Ventura bundle. All 33 automated checks passed, including explicit coverage for Finder, regular apps, background-only apps, service bundles and missing executables.
+- The live macOS smoke check passed with 13 dock tiles. It verified the rounded material mask, launchable app grid count, inline rollout order, and that Downloads file buttons finished their animation inside the transparent stack. The Downloads test used fixtures, and the smoke run left the existing Docky Lite instance and native Dock alone.
+- The photos informed this pass. A side-by-side visual review and real Downloads and app clicks are left to the user's desktop check. The original bundle IDs and order remain local and no new pins were added.
+
+## Anchor, glass and motion refinement
+
+- Traced the Downloads drift to a launch point clamped inside a panel that started above the tile. The new origin is the drawn Downloads icon's screen-space center, including after layout changes.
+- Reworked the dock glass with a masked backdrop, directional tint and a rounded edge highlight. App artwork uses its visible bounds for alignment. The Downloads tile and both Trash states use the Ventura system icons.
+- Inline expansion and collapse interpolate the panel and neighboring tile positions on a single short timeline. Trash checks the home Trash and watches directory changes where macOS allows access.
+- Remote Desktop Commander confirmed the designated Intel Ventura Mac is online. The usage watcher could not attach because this session has no owner control socket. Read-only usage checks remain available.
+
+### Refinement verification
+
+- The final x86_64 bundle passed strict code-signature verification. Remote Desktop Commander ran `./test.sh --gui` on this Ventura Mac. All 37 assertions and the live 13-tile smoke check passed.
+- The GUI check verified that inline rollout starts without snapping, moves the panel, then collapses back to its original frame. It also checked the Downloads launch point against the real icon center through AppKit window-coordinate conversion and waited until the fixture buttons settled.
+- The Trash tests used a temporary directory to check unavailable, empty, full, and empty-again states. The live Trash was left intact. The status shows as unavailable if macOS denies directory access. The smoke check did not change the native Dock.
+
+## Preferences, start at login and Launchpad
+
+- Implemented native Appearance, Behavior and Layout preferences, along with spacer and separator commands on the dock. The controls persist in the existing local layout and retain the previous defaults.
+- The paired login checkbox uses Ventura’s main-app login-item API. Automatic native Dock hiding requires explicit Docky Lite opt-in and approval from macOS. The existing journal and watchdog restore the previous Dock settings.
+- Added a per-user install option for Launchpad. The signed project and installed bundles read the same workspace paths.
+
+### Preferences and Launchpad verification
+
+- All 52 automated assertions passed. They cover preferences persistence, spacer editing, login approval and opt-in, failed unregister behavior, and the existing mock recovery watchdog.
+- Live smoke tests passed from both the project and user-installed bundles. The Preferences smoke exercised dock-size changes and spacer insertion in memory. The tests used fixtures for login-item registration and native Dock changes.
+- Installed the signed app at `~/Applications/Docky Lite.app` and verified its entry in the local Launchpad database. The user-installed executable matches the project build. Private layout data remains in the workspace.
+- Remote Desktop Commander showed this Mac offline, so verification ran directly on the logged-in Ventura Mac. The login checkbox is opt-in. Actual login requires the user to enable it from Preferences.
+
+## Flexible spacing and background transparency
+
+- Added draggable flexible spacers, thin/bold/dotted separators with a default and per-tile override, and optional Launchpad and Mission Control tiles. Existing fixed spacers, icons and layout order are preserved.
+- The dock blur and gradient live in their own backdrop view. The transparency setting also fades the running-group tint. Icons, running indicators, separator artwork and the glass edge retain their own opacity.
+- Unit checks cover equal flexible-width distribution, constrained displays, layout and style persistence, original plist import, and the two native utility targets. The live smoke workflow exercises the new Preferences controls and checks the rendered separator patterns and glass mask.
+
+### Spacing and translucency verification
+
+- All 63 automated assertions and the live GUI smoke test passed on Ventura. The smoke test checks the new Layout commands, equal flexible widths on the display, the three separator patterns, the glass mask alpha, and unchanged foreground view opacity.
+- Launchpad and Mission Control resolve to their Ventura system bundles. The smoke test adds both tiles without opening either system view.
+- Refreshed the signed per-user app and verified its Launchpad entry. The installed executable matches the tested project build. The smoke test used in-memory preferences and left the native Dock and login settings alone.
+
+## Tile-anchored feedback and Downloads foreground preview
+
+- Added tile-relative bounces for Accessibility-exposed background dialogs and sheets, and a file arrival animation aimed at the Downloads tile. The overlay follows live icon geometry and respects Reduce Motion. The newest accessible file is drawn in front of the native Downloads folder icon.
+- Downloads watching uses local directory events, filters partial downloads, and waits for apparent file stability. The Behavior checkbox enables background previews and arrival cues. Opening the fan also updates the foreground preview.
+- A background Ventura probe made a real `requestUserAttention` call. Dock opened its own animation window and exposed no requesting app identity in public window metadata or the probed notifications. The initial app-dialog relay used public Accessibility events.
+- Ventura’s `lsappinfo` listener subsequently exposed the exact Launch Services event and requesting process for both informational and critical requests. The app now uses a read-only, Intel Ventura-gated listener for that event, with a fallback to Accessibility dialogs if the listener is unavailable. Docky Lite draws its own animation and does not change the system Dock’s behavior.
+- Verified 73 automated checks and the installed Ventura GUI smoke test. The tests cover completed-file detection, ignoring partial downloads, refreshing the foreground preview after removal, and animation alignment after moving the panel. A background probe issued real informational and critical attention requests and cancellations, and the installed Docky Lite instance animated the requesting process’s actual tile.
+- Refreshed the signed per-user app and kept the Launchpad entry. The smoke tests left the live Downloads folder, login preferences and native Dock settings untouched.
+
+## Application icon
+
+- Created an original navy and frosted-glass application icon with Core Graphics after the built-in image generator could not connect. The checked-in icon contains all ten standard macOS representations through 1024 pixels. Its source generator is in `scripts/make-app-icon.swift`.
+- Bundled the icon, re-signed the app, and refreshed the per-user Launchpad installation. Finder resolved the installed custom icon. All 73 automated checks and the installed Ventura GUI smoke test passed.
+
+## Drag-and-drop layout editing
+
+- App tile centers accept grouping and folder membership drops. Tile edges accept reorder and insertion drops. A folder member can be reordered, moved to another folder, made a standalone pin, or dragged away to remove it.
+- Releasing a tile away from the dock and its open folder removes it from the saved layout. Apps and files remain on disk. The dock background menu restores removed system tiles and can show removed running apps again.
+- The Ventura GUI smoke test exercises AppKit drop destinations and source completion handlers using fixture drags. It verifies edge reorder, center grouping, adding an application bundle, folder member reorder and transfer, cancellation and removal. Physical pointer drag testing was unavailable on this desktop connection.
+- Project briefs, private layouts and exports, upstream reference files, and build outputs are excluded from the repository. See the README for setup and usage.
+- Verified 90 assertions and the GUI smoke test on the installed Ventura build. A clean checkout without local inputs passed its 82 applicable assertions. Remote Desktop Commander confirmed the installed signature, matching executable and Launchpad entry. The smoke instance left the live Dock, login items, and saved layout alone.
