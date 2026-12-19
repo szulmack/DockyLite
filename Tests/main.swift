@@ -129,13 +129,50 @@ private func trashTests(_ root: URL) throws {
     let trash = root.appendingPathComponent("trash-fixture", isDirectory: true)
     try check(TrashState.read(trash) == .unavailable, "unreadable Trash has an unknown state")
     try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: false)
-    try Data().write(to: trash.appendingPathComponent(".DS_Store"))
-    try check(TrashState.read(trash) == .empty, "Finder metadata does not fill the Trash")
+    try check(TrashState.readFromMetadata(trash) == .empty, "an empty directory reports empty metadata")
+    let finderMetadata = trash.appendingPathComponent(".DS_Store")
+    try Data().write(to: finderMetadata)
+    try check(TrashState.readFromMetadata(trash) == .empty, "Finder metadata does not fill the Trash")
     let item = trash.appendingPathComponent(".trashed-file")
     try Data().write(to: item)
-    try check(TrashState.read(trash) == .full, "a trashed file counts even if hidden")
+    try check(TrashState.readFromMetadata(trash) == .full, "multiple entries include a real Trash item")
+    try FileManager.default.removeItem(at: finderMetadata)
+    try check(TrashState.readFromMetadata(trash) == .full, "a single hidden Trash item counts")
     try FileManager.default.removeItem(at: item)
     try check(TrashState.read(trash) == .empty, "removing the last item empties the Trash")
+
+    func wait(for expected: TrashState.Status, in trash: TrashState, timeout: TimeInterval = 3) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while trash.status != expected && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        return trash.status == expected
+    }
+
+    let observed = TrashState(url: trash)
+    observed.setVisible(true)
+    try Data().write(to: item)
+    try check(wait(for: .full, in: observed, timeout: 1.5), "file notifications update the Trash from empty to full")
+    try FileManager.default.removeItem(at: item)
+    try check(wait(for: .empty, in: observed, timeout: 1.5), "file notifications update the Trash from full to empty")
+    let moved = root.appendingPathComponent("trash-moved", isDirectory: true)
+    try FileManager.default.moveItem(at: trash, to: moved)
+    try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: false)
+    try Data().write(to: item)
+    try check(wait(for: .full, in: observed, timeout: 1.5), "the watcher follows a recreated Trash directory")
+    observed.setVisible(false)
+
+    let withoutEvents = TrashState(url: trash, openForEvents: { _ in -1 })
+    withoutEvents.setVisible(true)
+    try check(withoutEvents.status == .full, "attachments denied still get an initial Trash state")
+    try FileManager.default.removeItem(at: item)
+    try check(wait(for: .empty, in: withoutEvents), "the visible Trash refreshes when notifications are denied")
+    withoutEvents.setVisible(false)
+    try Data().write(to: item)
+    try check(!wait(for: .full, in: withoutEvents), "the fallback timer stops when the dock is hidden")
+    withoutEvents.setVisible(true)
+    try check(withoutEvents.status == .full, "showing the dock refreshes the Trash immediately")
+    withoutEvents.setVisible(false)
 }
 
 private func preferenceTests(_ root: URL) throws {

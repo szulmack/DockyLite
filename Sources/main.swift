@@ -6,6 +6,11 @@ let root = (bundle.object(forInfoDictionaryKey: "DockyLiteWorkspace") as? String
     ?? bundle.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
 let files = WorkspaceFiles(root: root)
 let arguments = CommandLine.arguments
+if arguments.dropFirst().elementsEqual(["--trash-status"]) {
+    let trash = TrashState()
+    print(TrashState.read(trash.url).rawValue)
+    exit(0)
+}
 if arguments.contains("--restore-native-dock") {
     let journal = NativeDockJournal(directory: files.directory, preferences: .system)
     do {

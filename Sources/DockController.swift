@@ -122,7 +122,6 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 else { return }
                 tile.face = self.face(tile.tile)
             }
-            trashState.refresh()
             recoverNativeDock()
             reconcileLoginDock()
             inspection = FullscreenObserver { [weak self] in self?.updateVisibility(verifyFullscreen: true) }
@@ -202,7 +201,7 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showPanel() {
         visible = true
         if !panel.isVisible {
-            if !smoke { trashState.refresh() }
+            if !smoke { trashState.setVisible(true) }
             panel.orderFrontRegardless()
         }
     }
@@ -210,6 +209,7 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func hidePanel() {
         closePopup()
         visible = false
+        if !smoke { trashState.setVisible(false) }
         panel.orderOut(nil)
         feedback.stop()
     }

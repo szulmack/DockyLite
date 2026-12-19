@@ -90,3 +90,9 @@
 - The Ventura GUI smoke test exercises AppKit drop destinations and source completion handlers using fixture drags. It verifies edge reorder, center grouping, adding an application bundle, folder member reorder and transfer, cancellation and removal. Physical pointer drag testing was unavailable on this desktop connection.
 - Project briefs, private layouts and exports, upstream reference files, and build outputs are excluded from the repository. See the README for setup and usage.
 - Verified 90 assertions and the GUI smoke test on the installed Ventura build. A clean checkout without local inputs passed its 82 applicable assertions. Remote Desktop Commander confirmed the installed signature, matching executable and Launchpad entry. The smoke instance left the live Dock, login items, and saved layout alone.
+
+## Trash icon reliability
+
+- Ventura can deny enumeration and event-only access to the home Trash while returning its directory entry count. Docky Lite now uses that count, ignores Finder's metadata entry, and falls back to directory enumeration if metadata is unavailable.
+- File events keep the icon current when allowed. If watching is unavailable, the dock refreshes the state every two seconds while visible and checks immediately when revealed.
+- The signed per-user app passed 99 assertions and the Ventura GUI smoke test. The tests cover empty and full states, folder recreation, and the visible-only refresh when file events are denied. Remote Desktop Commander confirmed the installed app reported the live Trash state without editing it.
