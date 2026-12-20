@@ -108,3 +108,8 @@
 - Local input reads reject symbolic links, special files, and oversized payloads. Stored dimensions are bounded before AppKit draws the dock. The native Dock journal validates its directory and rejects invalid preference values before changing the Dock.
 - Verified the ZIP checksum, app signature and Hardened Runtime flag, x86_64 architecture, macOS 13.0 deployment target, and 105 tests. The GUI smoke test passed on Ventura 13.7.8 using the extracted app and its clean release layout.
 - The Mac has no valid Developer ID signing identity. Gatekeeper declined the ad-hoc-signed preview. The release includes a local source-build path and makes the signing limitation clear.
+
+## GitHub release
+
+- The reviewed change set matched the GitHub pull request diff and was merged. The README and release notes credit open-source Docky and OpenAI Codex. [Release review](https://github.com/szulmack/DockyLite/pull/1).
+- The public Intel Ventura preview points at the reviewed source. Anonymous downloads of the ZIP and its checksum matched both verified build artifacts. [Docky Lite v1.0.0](https://github.com/szulmack/DockyLite/releases/tag/v1.0.0).
