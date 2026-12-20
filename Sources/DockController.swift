@@ -320,6 +320,14 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         add(pinned)
+        let folderMembers = contents.tiles.filter { $0.tile.id.hasPrefix("inline:") }
+        if let first = folderMembers.first, let last = folderMembers.last {
+            let frame = first.frame.union(last.frame).insetBy(dx: 2 * scale, dy: 2 * scale)
+            let backdrop = InlineFolderBackdrop(frame: frame, scale: scale,
+                                                backgroundOpacity: glass.backdrop.backgroundOpacity)
+            contents.inlineFolderBackdrop = backdrop
+            contents.addSubview(backdrop, positioned: .below, relativeTo: nil)
+        }
         if !running.isEmpty {
             if preferences.shadeRunningGroup {
                 let backdrop = NSView(frame: NSRect(x: x + 2 * scale, y: 10 * scale,
@@ -378,6 +386,18 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             contents.addSubview(old, positioned: .below, relativeTo: contents.tiles.first { $0.tile.id == folderID })
             motion.append(DockMotion(view: old, start: from, end: newFolder,
                                      startAlpha: old.alphaValue, endAlpha: 0))
+        }
+        if let old = previous.inlineFolderBackdrop {
+            let start = absolute(old.frame, in: oldFrame)
+            let previousFolderID = previous.tiles.first { $0.tile.kind == .appFolder && $0.face.expanded }?.tile.id
+            let closingFolder = contents.tiles.first { $0.tile.id == previousFolderID }
+            let end = closingFolder.map { absolute($0.frame, in: newFrame) } ?? newFolder
+            contents.addSubview(old, positioned: .below, relativeTo: nil)
+            motion.append(DockMotion(view: old, start: start, end: end, startAlpha: old.alphaValue, endAlpha: 0))
+        }
+        if let new = contents.inlineFolderBackdrop {
+            let end = absolute(new.frame, in: newFrame)
+            motion.append(DockMotion(view: new, start: oldFolder, end: end, startAlpha: 0, endAlpha: 1))
         }
         if let old = previous.groupBackdrop, let new = contents.groupBackdrop {
             motion.append(DockMotion(view: new, start: absolute(old.frame, in: oldFrame),
@@ -1405,7 +1425,23 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let trashItem = trash.dragItem else { return false }
         trash.dragBegan?(trashItem)
         trash.dragEnded?(trashItem, outside, false, false)
-        return !layout.trailing.contains { $0.kind == .trash }
+        guard !layout.trailing.contains(where: { $0.kind == .trash }) else { return false }
+
+        expandedFolder = updated.id
+        defer { expandedFolder = nil }
+        render(on: screen)
+        guard let expanded = currentContents, let backdrop = expanded.inlineFolderBackdrop,
+              let tile = expanded.tiles.first(where: { $0.tile.id.hasPrefix("inline:") }),
+              let toggle = expanded.tiles.first(where: { $0.tile.id == updated.id }),
+              backdrop.frame.minX > toggle.frame.maxX, tile.frame.contains(backdrop.frame),
+              backdrop.hitTest(NSPoint(x: backdrop.bounds.midX, y: backdrop.bounds.midY)) == nil else { return false }
+        let pixels = backdrop.bitmapImageRepForCachingDisplay(in: backdrop.bounds)
+        if let pixels = pixels { backdrop.cacheDisplay(in: backdrop.bounds, to: pixels) }
+        guard let pixels = pixels,
+              let center = pixels.colorAt(x: pixels.pixelsWide / 2, y: pixels.pixelsHigh / 2),
+              center.alphaComponent > 0 else { return false }
+        print("Verified the inline folder backdrop encloses its apps and leaves the folder control clear.")
+        return true
     }
 
     private func verifySmoke() {
@@ -1450,11 +1486,21 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) { [weak self] in
                 guard let self = self else { return }
+                if !expected.isEmpty {
+                    let members = self.currentContents?.tiles.filter { $0.tile.id.hasPrefix("inline:") } ?? []
+                    guard let backdrop = self.currentContents?.inlineFolderBackdrop,
+                          let first = members.first, let last = members.last,
+                          backdrop.frame.minX >= first.frame.minX, backdrop.frame.maxX <= last.frame.maxX,
+                          backdrop.frame.maxX > last.frame.midX, backdrop.alphaValue == 1 else {
+                        return self.failSmoke("the backdrop did not follow the expanded folder")
+                    }
+                }
                 self.expandedFolder = nil
                 self.render(on: screen, animateFolder: folderID)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) { [weak self] in
                     guard let self = self else { return }
                     guard self.panel.frame == initial,
+                          self.currentContents?.subviews.contains(where: { $0 is InlineFolderBackdrop }) == false,
                           self.currentContents?.tiles.contains(where: { $0.tile.id.hasPrefix("inline:") }) == false else {
                         return self.failSmoke("the dock did not settle back into position")
                     }

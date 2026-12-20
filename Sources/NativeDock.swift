@@ -40,6 +40,7 @@ struct NativeDockJournal {
     var file: URL { directory.appendingPathComponent("dock-recovery.plist") }
 
     func locked(_ work: () throws -> Void) throws {
+        try WorkspaceFiles.validatePrivateDirectory(directory)
         let lock = directory.appendingPathComponent("dock-recovery.lock").path
         let fd = open(lock, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
@@ -50,11 +51,27 @@ struct NativeDockJournal {
         try work()
     }
 
+    private static func validValues(_ values: [String: Any]) -> Bool {
+        for (key, value) in values {
+            guard let number = value as? NSNumber else { return false }
+            switch key {
+            case "autohide":
+                guard CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+            case "autohide-delay":
+                guard CFGetTypeID(number) == CFNumberGetTypeID(), number.doubleValue.isFinite else { return false }
+            default:
+                return false
+            }
+        }
+        return true
+    }
+
     func begin() throws {
         try restore()
         guard preferences.refresh() else { throw CocoaError(.fileReadNoPermission) }
         var values: [String: Any] = [:]
         for key in Self.overrides.keys { values[key] = preferences.read(key) }
+        guard Self.validValues(values) else { throw CocoaError(.fileReadCorruptFile) }
         let propertyList: [String: Any] = ["version": 1, "values": values]
         let data = try PropertyListSerialization.data(fromPropertyList: propertyList, format: .binary, options: 0)
         try data.write(to: file, options: .atomic)
@@ -64,11 +81,10 @@ struct NativeDockJournal {
     }
 
     func restore() throws {
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
-        let data = try Data(contentsOf: file)
+        guard let data = try WorkspaceFiles.readRegularFile(file, limit: 4096) else { return }
         guard let propertyList = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               propertyList["version"] as? Int == 1, let values = propertyList["values"] as? [String: Any],
-              values.keys.allSatisfy({ Self.overrides[$0] != nil }) else {
+              Self.validValues(values) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         guard preferences.refresh() else { throw CocoaError(.fileReadNoPermission) }

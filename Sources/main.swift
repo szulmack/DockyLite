@@ -1,10 +1,14 @@
 import AppKit
 
 let bundle = Bundle.main
-let root = (bundle.object(forInfoDictionaryKey: "DockyLiteWorkspace") as? String)
-    .map { URL(fileURLWithPath: $0, isDirectory: true) }
-    ?? bundle.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-let files = WorkspaceFiles(root: root)
+let files: WorkspaceFiles
+if let path = bundle.object(forInfoDictionaryKey: "DockyLiteWorkspace") as? String {
+    files = WorkspaceFiles(root: URL(fileURLWithPath: path, isDirectory: true))
+} else {
+    let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Docky Lite", isDirectory: true)
+    files = WorkspaceFiles(root: root, workspace: false)
+}
 let arguments = CommandLine.arguments
 if arguments.dropFirst().elementsEqual(["--trash-status"]) {
     let trash = TrashState()

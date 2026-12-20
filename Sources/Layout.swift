@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 struct Tile: Codable, Equatable {
     enum Kind: String, Codable {
@@ -81,6 +82,22 @@ struct DockPreferences: Codable, Equatable {
     var defaultSeparatorStyle: SeparatorStyle { separatorStyle ?? .line }
 
     var effectiveIconSize: Double { min(iconSize, dockSize - 2 * iconPadding) }
+
+    var bounded: Self {
+        var result = self
+        func clamp(_ value: Double, to range: ClosedRange<Double>, fallback: Double) -> Double {
+            value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : fallback
+        }
+        let defaults = Self.standard
+        result.dockSize = clamp(dockSize, to: 42...96, fallback: defaults.dockSize)
+        result.iconSize = clamp(iconSize, to: 24...90, fallback: defaults.iconSize)
+        result.iconPadding = clamp(iconPadding, to: 0...8, fallback: defaults.iconPadding)
+        result.spacerWidth = clamp(spacerWidth, to: 8...48, fallback: defaults.spacerWidth)
+        result.transparency = clamp(transparency, to: 0...90, fallback: defaults.transparency)
+        result.cornerRadius = clamp(cornerRadius, to: 12...48, fallback: defaults.cornerRadius)
+        result.autoHideDelay = clamp(autoHideDelay, to: 0.2...4, fallback: defaults.autoHideDelay)
+        return result
+    }
 }
 
 struct Layout: Codable, Equatable {
@@ -93,7 +110,7 @@ struct Layout: Codable, Equatable {
     var startAtLoginAndHideDock: Bool?
     var watchDownloads: Bool?
 
-    var preferences: DockPreferences { dockPreferences ?? .standard }
+    var preferences: DockPreferences { dockPreferences?.bounded ?? .standard }
 
     static let standard = Layout(
         pinned: [.finder],
@@ -179,7 +196,9 @@ struct ImportProfile: Decodable {
 
 enum DockyImport {
     static func read(_ url: URL) throws -> Layout {
-        let data = try Data(contentsOf: url)
+        guard let data = try WorkspaceFiles.readRegularFile(url, limit: 8 * 1024 * 1024) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
         guard let settings = try PropertyListSerialization.propertyList(from: data, format: nil)
                 as? [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
         let decoder = JSONDecoder()
@@ -235,13 +254,20 @@ enum DockyImport {
 
 struct WorkspaceFiles {
     let root: URL
-    var directory: URL { root.appendingPathComponent(".local", isDirectory: true) }
+    private let workspace: Bool
+
+    init(root: URL, workspace: Bool = true) {
+        self.root = root
+        self.workspace = workspace
+    }
+
+    var directory: URL { workspace ? root.appendingPathComponent(".local", isDirectory: true) : root }
     var state: URL { directory.appendingPathComponent("layout.json") }
     var reference: URL { root.appendingPathComponent("Reference/Docky.plist") }
 
     func load() throws -> Layout {
-        if FileManager.default.fileExists(atPath: state.path) {
-            return try JSONDecoder().decode(Layout.self, from: Data(contentsOf: state))
+        if let data = try Self.readRegularFile(state, limit: 8 * 1024 * 1024) {
+            return try JSONDecoder().decode(Layout.self, from: data)
         }
         if FileManager.default.fileExists(atPath: reference.path) {
             return try DockyImport.read(reference)
@@ -249,9 +275,35 @@ struct WorkspaceFiles {
         return .standard
     }
 
+    static func readRegularFile(_ url: URL, limit: Int) throws -> Data? {
+        let fd = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else {
+            if errno == ENOENT { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= limit else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw CocoaError(.fileReadCorruptFile) }
+        return data
+    }
+
+    static func validatePrivateDirectory(_ url: URL) throws {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+    }
+
     func prepare() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
+        try Self.validatePrivateDirectory(directory)
     }
 
     func save(_ layout: Layout) throws {

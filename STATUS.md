@@ -96,3 +96,15 @@
 - Ventura can deny enumeration and event-only access to the home Trash while returning its directory entry count. Docky Lite now uses that count, ignores Finder's metadata entry, and falls back to directory enumeration if metadata is unavailable.
 - File events keep the icon current when allowed. If watching is unavailable, the dock refreshes the state every two seconds while visible and checks immediately when revealed.
 - The signed per-user app passed 99 assertions and the Ventura GUI smoke test. The tests cover empty and full states, folder recreation, and the visible-only refresh when file events are denied. Remote Desktop Commander confirmed the installed app reported the live Trash state without editing it.
+
+## Inline folder background
+
+- Expanded inline folders draw a rounded, shaded inset behind their app tiles. The inset follows the rollout and leaves the collapse control clear.
+- The installed Ventura build passed 99 assertions and the GUI smoke test. Smoke coverage verifies the backdrop renders, stays within the member tiles, and disappears when the inline folder closes.
+
+## Ventura 1.0.0 release candidate
+
+- The portable preview keeps data in the user's Application Support directory. The archive contains the app, GPLv3 license, and credits. It carries no project path, private layout, or upstream reference checkout.
+- Local input reads reject symbolic links, special files, and oversized payloads. Stored dimensions are bounded before AppKit draws the dock. The native Dock journal validates its directory and rejects invalid preference values before changing the Dock.
+- Verified the ZIP checksum, app signature and Hardened Runtime flag, x86_64 architecture, macOS 13.0 deployment target, and 105 tests. The GUI smoke test passed on Ventura 13.7.8 using the extracted app and its clean release layout.
+- The Mac has no valid Developer ID signing identity. Gatekeeper declined the ad-hoc-signed preview. The release includes a local source-build path and makes the signing limitation clear.
