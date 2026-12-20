@@ -1,17 +1,37 @@
 # Docky Lite
 
-A native AppKit dock for Intel Macs running macOS Ventura. Built with Swift 5.8.1 Command Line Tools on a MacBookPro14,3 running macOS 13.7.8.
+A floating app dock for Intel Macs running macOS Ventura. Launch apps, see what is running, and keep related apps together in folders that unfold right on the dock.
 
-## Build and launch
+- **Make room for what you use.** Pin apps, group them by dragging one onto another, and arrange the dock with separators and flexible spacers.
+- **See what belongs together.** Inline folders use a shaded backdrop to separate their apps. Downloads fans out recent files, and Trash reflects the state of the home Trash.
+- **Keep the desktop clear.** Auto-hide, use the display under the pointer, and choose how Docky Lite behaves in Spaces and fullscreen.
 
-On an Intel Mac running macOS Ventura, install the Swift 5.8.1 Command Line Tools if needed. From the project directory, confirm `swiftc --version` reports Swift 5.8.x and an x86_64 Apple target, then run:
+Docky Lite uses AppKit and Foundation. It runs locally and keeps its layout on your Mac.
+
+## Install on Ventura
+
+Get the Intel preview archive from [GitHub Releases](https://github.com/szulmack/DockyLite/releases). Verify the download from the folder containing the ZIP and its checksum file:
 
 ```sh
+shasum -a 256 -c DockyLite-1.0.0-macos-ventura-x86_64.zip.sha256
+```
+
+The check prints the archive filename followed by `OK`. The preview ZIP is ad-hoc signed. If Gatekeeper declines to open the downloaded app, use the source build below. The preview was tested on macOS 13.7.8 with Swift 5.8.1 Command Line Tools.
+
+With the existing app quit, unpack the preview and move **Docky Lite.app** into your user Applications folder. The preview stores its data in `~/Library/Application Support/Docky Lite/`. Quit the source build before opening a preview copy.
+
+## Build and launch from source
+
+On an Intel Mac running macOS Ventura, install the Swift 5.8.1 Command Line Tools if needed. Confirm `swiftc --version` reports Swift 5.8.x and an x86_64 Apple target. Clone the project for a first build:
+
+```sh
+git clone https://github.com/szulmack/DockyLite.git
+cd DockyLite
 ./build.sh
 open "Build/Docky Lite.app"
 ```
 
-The build prints the path to the signed application. To add Docky Lite to Launchpad or refresh its existing entry, quit Docky Lite and run `./build.sh --install-user`. This copies the app to `~/Applications/Docky Lite.app`. Both copies use the same local layout in the project directory.
+The build prints the path to the signed application. To add Docky Lite to Launchpad or refresh its existing entry, quit Docky Lite and run `./build.sh --install-user`. This copies the app to `~/Applications/Docky Lite.app`. Both source-build copies use the same local layout in the project directory.
 
 Move the pointer to the center of the screen’s bottom edge to reveal Docky Lite. If the native Dock takes up space at the bottom, Docky Lite sits above it. Right-click a tile or the dock background and open **Docky Lite › Preferences…**.
 
@@ -25,16 +45,17 @@ Move the pointer to the center of the screen’s bottom edge to reveal Docky Lit
 ## Use
 
 - Click an app to launch, focus or reopen it. The white pill indicates a running app. Unpinned running apps appear together in a shaded group.
-- Click an app folder to roll out its grid above the dock. Right-click and choose **Use Inline Rollout** to expand that folder along the dock on click. Only installed, launchable apps are shown. Unresolved entries stay in the local layout in their original order.
+- Click an app folder to roll out its grid above the dock. Right-click and choose **Use Inline Rollout** to expand that folder along the dock on click. A shaded inset groups its app tiles. Only installed, launchable apps are shown. Unresolved entries stay in the local layout in their original order.
 - Click Downloads to fan up to seven recent files out of the Downloads icon. The most recent file is shown in front of the folder. Click a file’s icon or name to open it, or **Open in Finder** to see the full folder. Trash opens the home Trash in Finder and switches between the native empty and full icons as that folder changes. Docky Lite uses Trash directory metadata to determine the icon state. If macOS blocks file notifications, the icon refreshes every two seconds while the dock is visible. The tooltip reports if macOS also blocks determining the state.
 - Drag an app onto the center of another app to group them in a new folder called **Apps**. Right-click the folder and choose **Rename Folder…**. Dropping on a tile edge reorders the dock. A blue outline marks a grouping target and a blue line marks an insertion point.
 - Drop an app onto an existing folder to add it. In an open folder, drag on either side of a member to set the order. Drag a member onto another folder to move it, or onto an insertion line in the pinned section to make it a standalone pin. Apps can also be dragged in from Finder.
 - Release a tile or folder member well outside the dock and its open folder to remove it from Docky Lite. Press **Esc** to cancel. A drag-off leaves installed apps and files on disk. Right-click the dock background for **Restore Finder**, **Restore Downloads**, **Restore Trash**, or **Show Removed Running Apps** when applicable. Drag an app in from Finder to pin it again.
+
 ## Import and reset your layout
 
 A fresh checkout starts with Finder, Downloads, Trash, and eligible running apps. To import a previous Docky layout, place your own export at `Reference/Docky.plist` before first launch. Docky Lite uses the active profile when the top-level lists are absent. It keeps unavailable apps in the saved folder membership and maps the exported trailing folder to Downloads.
 
-Drag and preference changes are saved in `.local/layout.json`. To reset, quit Docky Lite and run `mv .local/layout.json .local/layout.backup.json` from the project directory, then relaunch. Docky Lite will read the optional import again or start with its defaults. The export and runtime state are ignored by Git.
+Drag and preference changes are saved in `.local/layout.json`. To reset, quit Docky Lite and run `mv .local/layout.json .local/layout.backup.json` from the project directory, then relaunch. Docky Lite will read the optional import again or start with its defaults. For the preview, use `~/Library/Application Support/Docky Lite/Reference/Docky.plist` for the export and `~/Library/Application Support/Docky Lite/layout.json` for the saved layout. The export and runtime state are kept out of Git.
 
 ## Permissions and rollback
 
@@ -44,10 +65,14 @@ Drag and preference changes are saved in `.local/layout.json`. To reset, quit Do
 - **Downloads access is optional.** Open the fan to show the current file preview. Under **Behavior**, enable **Watch Downloads for previews and new files** to keep the preview current and animate settled files onto the Downloads tile. Ventura may ask for folder access. Finder can still open Downloads if access is declined.
 - On Intel Ventura, Docky Lite listens for the system’s app-attention requests and bounces the requesting app’s tile or highlights its enclosing folder. Its own animation follows the tile as the dock moves. Supported background dialogs and sheets provide an Accessibility fallback if the Ventura listener is unavailable. The system Dock keeps its own behavior.
 - The system Dock is visible by default. The Behavior checkbox and **Hide macOS Dock for This Session…** use an extended auto-hide delay and restart the native Dock. Your prior settings return when you uncheck the option, choose **Restore macOS Dock** for a manual session, quit, or the app crashes. The recovery file also lets the next launch restore settings if the watchdog itself stops or the Mac restarts. Uncheck start at login and quit before moving or deleting the installed app or project.
-- If the system Dock has not returned after a failed session, quit Docky Lite and run the recovery command below from the project. It needs the local journal and does nothing if the journal is absent. Quit Docky Lite and revoke its Accessibility grant to roll back app use. The project can then be removed from Finder.
+- If the system Dock has not returned after a failed session, quit Docky Lite and run the recovery command for the same copy that hid it. The command uses that copy’s saved journal. To remove the app, quit it, disable its login option if enabled, and revoke its optional Accessibility grant. Move the app to Trash from Finder.
 
 ```sh
+# Source build, from the project folder
 "Build/Docky Lite.app/Contents/MacOS/DockyLite" --restore-native-dock
+
+# Preview installed in your user Applications folder
+"$HOME/Applications/Docky Lite.app/Contents/MacOS/DockyLite" --restore-native-dock
 ```
 
 ## Build and test
@@ -70,6 +95,10 @@ swift -module-cache-path "$PWD/Build/module-cache" scripts/make-app-icon.swift B
 iconutil --convert icns --output Resources/DockyLite.icns Build/DockyLite.iconset
 ./build.sh --install-user
 ```
+
+## Package the release
+
+`./build.sh --release` builds an x86_64 preview with a macOS 13.0 minimum, enables Hardened Runtime, and writes the ZIP and its SHA-256 checksum under `Build/Release/`. The release target uses Application Support wherever the app is installed and includes the license and upstream credits. See the [security policy](SECURITY.md) for reporting and distribution details.
 
 ## License
 

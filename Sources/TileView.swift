@@ -339,9 +339,46 @@ struct DockDropPreview {
     var highlight = false
 }
 
+final class InlineFolderBackdrop: NSView {
+    private let radius: CGFloat
+    private let backgroundOpacity: CGFloat
+
+    init(frame: NSRect, scale: CGFloat, backgroundOpacity: CGFloat) {
+        self.radius = 16 * scale
+        self.backgroundOpacity = backgroundOpacity
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .duringViewResize
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let corner = min(radius, rect.width / 2, rect.height / 2)
+        let path = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let top = NSColor.black.withAlphaComponent((dark ? 0.30 : 0.18) * backgroundOpacity)
+        let bottom = NSColor.black.withAlphaComponent((dark ? 0.14 : 0.07) * backgroundOpacity)
+        NSGradient(starting: bottom, ending: top)?.draw(in: path, angle: 90)
+        NSColor(white: dark ? 1 : 0, alpha: 0.18).setStroke()
+        path.lineWidth = 0.75
+        path.stroke()
+    }
+}
+
 final class DockContents: NSView {
     var tiles: [TileView] { subviews.compactMap { $0 as? TileView } }
     var groupBackdrop: NSView?
+    var inlineFolderBackdrop: InlineFolderBackdrop?
     var proposedDrop: ((DockDragItem, NSPoint) -> DockDropPreview?)?
     var performDrop: ((DockDragItem, DockDropTarget) -> Bool)?
     var appFromFile: ((String) -> DockDragItem?)?

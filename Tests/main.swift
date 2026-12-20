@@ -175,6 +175,37 @@ private func trashTests(_ root: URL) throws {
     withoutEvents.setVisible(false)
 }
 
+private func releaseStorageTests(_ scratch: URL) throws {
+    let directory = scratch.appendingPathComponent("release-support", isDirectory: true)
+    let files = WorkspaceFiles(root: directory, workspace: false)
+    try check(files.directory == directory && files.state == directory.appendingPathComponent("layout.json"),
+              "a packaged app uses its Application Support folder directly")
+    try check(try files.load() == .standard, "a fresh release starts without private configuration")
+    var layout = Layout.standard
+    var options = layout.preferences
+    options.dockSize = -200
+    options.transparency = 100_000
+    options.autoHideDelay = 99
+    layout.dockPreferences = options
+    try files.save(layout)
+    let restored = try files.load().preferences
+    try check(restored.dockSize == 42 && restored.transparency == 90 && restored.autoHideDelay == 4,
+              "invalid saved geometry is bounded before it reaches AppKit")
+
+    let original = directory.appendingPathComponent("unrelated.json")
+    try FileManager.default.moveItem(at: files.state, to: original)
+    try FileManager.default.createSymbolicLink(at: files.state, withDestinationURL: original)
+    var rejectedLink = false
+    do { _ = try files.load() } catch { rejectedLink = true }
+    try check(rejectedLink, "the release does not follow a symlink used as its layout input")
+
+    let oversized = directory.appendingPathComponent("oversized")
+    try Data(repeating: 0, count: 16).write(to: oversized)
+    var rejectedOversize = false
+    do { _ = try WorkspaceFiles.readRegularFile(oversized, limit: 8) } catch { rejectedOversize = true }
+    try check(rejectedOversize, "local files larger than their limit are rejected")
+}
+
 private func preferenceTests(_ root: URL) throws {
     let files = WorkspaceFiles(root: root.appendingPathComponent("preferences-fixture"))
     try check(try files.load().preferences == .standard, "older layouts use current dock defaults")
@@ -439,6 +470,15 @@ private func recoveryTests(_ directory: URL) throws {
     syncAllowed = true
     try journal.locked { try journal.restore() }
     try check(values["autohide"] == nil && values["autohide-delay"] as? Double == 0.43, "recover stale session exactly")
+
+    let corrupt: [String: Any] = ["version": 1, "values": ["autohide": "invalid"]]
+    try PropertyListSerialization.data(fromPropertyList: corrupt, format: .binary, options: 0).write(to: journal.file)
+    var rejectedJournal = false
+    let before = restarts
+    do { try journal.locked { try journal.restore() } } catch { rejectedJournal = true }
+    try check(rejectedJournal && restarts == before && values["autohide"] == nil,
+              "invalid journal values leave native Dock settings and process alone")
+    try FileManager.default.removeItem(at: journal.file)
 }
 
 private func waitForFile(_ file: URL) -> Bool {
@@ -452,7 +492,8 @@ private func waitForFile(_ file: URL) -> Bool {
 
 private func watchdogCrashTest(_ directory: URL) throws {
     let fixture = directory.appendingPathComponent("watchdog", isDirectory: true)
-    try FileManager.default.createDirectory(at: fixture, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: fixture, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
     let owner = Process()
     owner.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
     owner.arguments = ["--mock-owner", fixture.path]
@@ -508,6 +549,7 @@ try modelTests(scratch)
 try appBundleTests(scratch)
 try trashTests(scratch)
 try preferenceTests(scratch)
+try releaseStorageTests(scratch)
 try flexibleSpacingTests(scratch)
 try downloadsFeedbackTests(scratch)
 try dragLayoutTests(scratch)
