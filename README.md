@@ -2,6 +2,8 @@
 
 A floating app dock for Intel Macs running macOS Ventura. Launch apps, see what is running, and keep related apps together in folders that unfold right on the dock.
 
+Built with [OpenAI Codex](https://openai.com/codex/) using the open-source [Docky](https://github.com/josejuanqm/docky) project as the starting point for the design and layout format. See the [credits](CREDITS.md) for the upstream author and license.
+
 - **Make room for what you use.** Pin apps, group them by dragging one onto another, and arrange the dock with separators and flexible spacers.
 - **See what belongs together.** Inline folders use a shaded backdrop to separate their apps. Downloads fans out recent files, and Trash reflects the state of the home Trash.
 - **Keep the desktop clear.** Auto-hide, use the display under the pointer, and choose how Docky Lite behaves in Spaces and fullscreen.
