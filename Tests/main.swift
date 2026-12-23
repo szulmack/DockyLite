@@ -222,6 +222,9 @@ private func preferenceTests(_ root: URL) throws {
     options.dockSize = 48
     options.iconPadding = 6
     options.transparency = 38
+    options.backgroundMode = .custom
+    options.backgroundColor = DockBackgroundColor(red: 63, green: 110, blue: 169)
+    options.darkness = 27
     options.followPointer = false
     options.showOnAllSpaces = false
     options.hideInFullscreen = false
@@ -230,6 +233,11 @@ private func preferenceTests(_ root: URL) throws {
     layout.startAtLoginAndHideDock = true
     try files.save(layout)
     try check(try files.load() == layout, "Preferences and the explicit autostart choice survive relaunch")
+    try check(try files.load().preferences.darkness == 27 && files.load().preferences.transparency == 38,
+              "background darkness and transparency persist independently")
+    options.darkness = 110
+    try check(options.bounded.darkness == 100 && DockPreferences.standard.darkness == 0,
+              "darkness is bounded and older preferences use the system appearance")
 }
 
 private func flexibleSpacingTests(_ root: URL) throws {

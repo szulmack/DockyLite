@@ -11,7 +11,7 @@ final class PreferencesWindow: NSWindowController, NSWindowDelegate {
 
     init(change: @escaping ((inout Layout) -> Void) -> Void, toggleLogin: @escaping () -> Void,
          openLoginItems: @escaping () -> Void, enableWindowSwitching: @escaping () -> Void) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 525, height: 438),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 525, height: 510),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init(window: window)
         window.title = "Docky Lite Preferences"
@@ -36,8 +36,11 @@ final class PreferencesWindow: NSWindowController, NSWindowDelegate {
         appearance.addArrangedSubview(slider("Dock Size", range: 42...96, unit: " pt", key: \.dockSize, change: change))
         appearance.addArrangedSubview(slider("Icon Size", range: 24...90, unit: " pt", key: \.iconSize, change: change))
         appearance.addArrangedSubview(slider("Icon Padding", range: 0...8, unit: " pt", key: \.iconPadding, change: change))
-        appearance.addArrangedSubview(slider("Background Transparency", range: 0...90, unit: "%", key: \.transparency, change: change))
         appearance.addArrangedSubview(slider("Corner Radius", range: 12...48, unit: " pt", key: \.cornerRadius, change: change))
+        appearance.addArrangedSubview(section("Background"))
+        appearance.addArrangedSubview(backgroundPicker(change: change))
+        appearance.addArrangedSubview(slider("Background Transparency", range: 0...90, unit: "%", key: \.transparency, change: change))
+        appearance.addArrangedSubview(slider("Darkness", range: 0...100, unit: "%", key: \.darkness, change: change))
         appearance.addArrangedSubview(section("Applications"))
         appearance.addArrangedSubview(checkBox("Dim idle app icons", key: \.dimIdleIcons, change: change))
         appearance.addArrangedSubview(checkBox("Show running indicators", key: \.showRunningIndicators, change: change))
@@ -191,6 +194,50 @@ final class PreferencesWindow: NSWindowController, NSWindowDelegate {
             slider.doubleValue = value
             reading.stringValue = (step == 1 ? String(Int(value.rounded())) : String(format: "%.1f", value)) + unit
         }
+        return row
+    }
+
+    private func backgroundPicker(change: @escaping ((inout Layout) -> Void) -> Void) -> NSView {
+        let label = NSTextField(labelWithString: "Background Style")
+        let picker = NSPopUpButton()
+        let modes = DockBackgroundMode.allCases
+        picker.addItems(withTitles: modes.map(\.title))
+        picker.setAccessibilityLabel(label.stringValue)
+
+        let colorWell = NSColorWell()
+        colorWell.setAccessibilityLabel("Custom Background Color")
+        colorWell.toolTip = "Choose a color for the Custom Color background"
+        colorWell.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        colorWell.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        bind(picker) { sender in
+            guard modes.indices.contains(sender.indexOfSelectedItem) else { return }
+            change {
+                var options = $0.preferences
+                options.backgroundMode = modes[sender.indexOfSelectedItem]
+                $0.dockPreferences = options
+            }
+        }
+        bind(colorWell) { sender in
+            guard sender.isEnabled, let color = DockBackgroundColor(color: sender.color) else { return }
+            change {
+                var options = $0.preferences
+                options.backgroundColor = color
+                $0.dockPreferences = options
+            }
+        }
+        bindings.append { layout, _ in
+            let options = layout.preferences
+            let mode = options.backgroundMode ?? .system
+            picker.selectItem(withTitle: mode.title)
+            if mode != .custom, colorWell.isActive { colorWell.deactivate() }
+            colorWell.isEnabled = mode == .custom
+            let color = options.backgroundColor ?? .standard
+            if DockBackgroundColor(color: colorWell.color) != color { colorWell.color = color.appKitColor }
+        }
+        label.widthAnchor.constraint(equalToConstant: 174).isActive = true
+        let row = NSStackView(views: [label, picker, colorWell])
+        row.alignment = .centerY
+        row.spacing = 8
         return row
     }
 

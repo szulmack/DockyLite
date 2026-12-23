@@ -113,3 +113,25 @@
 
 - The reviewed change set matched the GitHub pull request diff and was merged. The README and release notes credit open-source Docky and OpenAI Codex. [Release review](https://github.com/szulmack/DockyLite/pull/1).
 - The public Intel Ventura preview points at the reviewed source. Anonymous downloads of the ZIP and its checksum matched both verified build artifacts. [Docky Lite v1.0.0](https://github.com/szulmack/DockyLite/releases/tag/v1.0.0).
+
+## Dock background controls
+
+- Appearance preferences offer System, Light, Dark, and Custom Color. The native color picker saves an sRGB tint, and Darkness and Background Transparency are independent.
+- Existing layouts retain their transparency and default to System with zero added darkness. The controls affect the dock background and preserve its icons and running indicators.
+- The signed per-user app passed 107 assertions and the Ventura GUI smoke test. Verification exercised all appearance modes, sampled the custom tint and its darkened result, and checked that transparency remains independent.
+
+## Multiple inline folders
+
+- Inline folders open independently. The dock fits the visible display as their app groups expand, and each group keeps its own shaded backdrop and drag targets. Closing a folder leaves the others open.
+- Ventura smoke coverage verifies two open groups, an app that appears in both folders, cross-folder drop targeting, rapid toggling during rollout, and closing each group independently. All 107 assertions passed.
+- Updated the existing Launchpad copy in `/Applications` with the same signing requirement and project layout path. The previous app is backed up under the ignored `Build` directory.
+
+## Inline group contrast
+
+- Inline groups use a stronger light or dark tint and a contrasting edge. The fill keeps enough opacity to distinguish each group even with high dock transparency.
+- All 107 assertions and the Ventura GUI smoke test passed. The smoke test samples the rendered fill in Light, Dark and Custom Color, including a darkened custom background at 90% transparency. The existing app in `/Applications` was updated with its signing requirement preserved.
+
+## Inline group padding and shading
+
+- Centered the combined icon and running indicator within each inline group. Indicators sit inside the group with balanced vertical padding. The group uses a softer gray wash and a thin border.
+- All 107 assertions and the Ventura GUI smoke test passed. The smoke check verifies the padding and tint at high transparency, including with larger icons. The existing app in `/Applications` was updated with its signing requirement preserved.

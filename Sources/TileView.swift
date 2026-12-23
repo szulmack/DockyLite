@@ -3,15 +3,42 @@ import AppKit
 enum DockMetrics {
     static let inset: CGFloat = 8
     static let indicatorSpace: CGFloat = 7
+    static let indicatorHeight: CGFloat = 2.5
+    static let inlineGroupInset: CGFloat = 2
+    static let inlineIndicatorGap: CGFloat = 2.5
+    static let inlineContentPadding: CGFloat = 2
 
+}
+
+extension DockBackgroundColor {
+    init?(color: NSColor) {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return nil }
+        func byte(_ value: CGFloat) -> UInt8 {
+            UInt8((max(0, min(1, value)) * 255).rounded())
+        }
+        self.init(red: byte(rgb.redComponent), green: byte(rgb.greenComponent), blue: byte(rgb.blueComponent))
+    }
+
+    var appKitColor: NSColor {
+        NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
+    }
 }
 
 final class DockGlass: NSView {
     let backdrop: Glass
 
-    init(radius: CGFloat, transparency: Double) {
-        backdrop = Glass(radius: radius, tint: true, transparency: transparency)
+    init(radius: CGFloat, preferences: DockPreferences) {
+        backdrop = Glass(radius: radius, dockAppearance: preferences)
         super.init(frame: .zero)
+        switch preferences.backgroundMode ?? .system {
+        case .system: break
+        case .light: appearance = NSAppearance(named: .aqua)
+        case .dark: appearance = NSAppearance(named: .darkAqua)
+        case .custom:
+            let color = preferences.backgroundColor ?? .standard
+            let luma = 0.2126 * Double(color.red) + 0.7152 * Double(color.green) + 0.0722 * Double(color.blue)
+            appearance = NSAppearance(named: luma < 128 ? .darkAqua : .aqua)
+        }
         backdrop.frame = bounds
         backdrop.autoresizingMask = [.width, .height]
         addSubview(backdrop)
@@ -23,11 +50,12 @@ final class DockGlass: NSView {
 final class Glass: NSVisualEffectView {
     let backgroundOpacity: CGFloat
 
-    init(radius: CGFloat, tint: Bool = false, transparency: Double = 0) {
+    init(radius: CGFloat, dockAppearance: DockPreferences? = nil) {
+        let transparency = dockAppearance?.transparency ?? 0
         let opacity = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 1 - transparency / 100
         backgroundOpacity = opacity
         super.init(frame: .zero)
-        material = tint ? .sidebar : .popover
+        material = dockAppearance == nil ? .popover : .sidebar
         blendingMode = .behindWindow
         state = .active
 
@@ -46,7 +74,7 @@ final class Glass: NSVisualEffectView {
         wantsLayer = true
         layer?.cornerRadius = radius
         layer?.masksToBounds = true
-        let surface = GlassSheen(radius: radius, dock: tint, backgroundOpacity: opacity)
+        let surface = GlassSheen(radius: radius, dockAppearance: dockAppearance, backgroundOpacity: opacity)
         surface.frame = bounds
         surface.autoresizingMask = [.width, .height]
         addSubview(surface)
@@ -59,16 +87,27 @@ private final class GlassSheen: NSView {
     let radius: CGFloat
     let dock: Bool
     let backgroundOpacity: CGFloat
+    private let customTint: NSColor?
+    private let darkness: CGFloat
 
-    init(radius: CGFloat, dock: Bool, backgroundOpacity: CGFloat) {
+    init(radius: CGFloat, dockAppearance: DockPreferences?, backgroundOpacity: CGFloat) {
         self.radius = radius
-        self.dock = dock
+        self.dock = dockAppearance != nil
         self.backgroundOpacity = backgroundOpacity
+        self.customTint = dockAppearance.flatMap { options in
+            options.backgroundMode == .custom ? (options.backgroundColor ?? .standard).appKitColor : nil
+        }
+        self.darkness = (dockAppearance?.darkness ?? 0) / 100
         super.init(frame: .zero)
     }
 
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
@@ -78,6 +117,14 @@ private final class GlassSheen: NSView {
             let top = NSColor.white.withAlphaComponent((dark ? 0.11 : 0.29) * backgroundOpacity)
             let bottom = NSColor(white: dark ? 0 : 1, alpha: (dark ? 0.19 : 0.055) * backgroundOpacity)
             NSGradient(starting: bottom, ending: top)?.draw(in: path, angle: 90)
+        }
+        if let customTint = customTint {
+            customTint.withAlphaComponent(0.76 * backgroundOpacity).setFill()
+            path.fill()
+        }
+        if darkness > 0 {
+            NSColor.black.withAlphaComponent(0.84 * darkness * backgroundOpacity).setFill()
+            path.fill()
         }
         let highlight = NSColor.white.withAlphaComponent(dock ? (dark ? 0.47 : 0.82) : 0.24)
         let shadow = NSColor.black.withAlphaComponent(dock ? 0.25 : 0.10)
@@ -145,6 +192,11 @@ final class TileView: NSView, NSDraggingSource {
         didSet { if oldValue != hideIconForFeedback { needsDisplay = true } }
     }
     let dragItem: DockDragItem?
+    var inlineFolderID: String? {
+        guard case .folderApp(let folder, _) = dragItem else { return nil }
+        return folder
+    }
+    private(set) var isRetiring = false
     var dragBegan: ((DockDragItem) -> Void)?
     var dragEnded: ((DockDragItem, NSPoint, Bool, Bool) -> Void)?
     private let caption: Bool
@@ -170,8 +222,15 @@ final class TileView: NSView, NSDraggingSource {
 
     required init?(coder: NSCoder) { nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { isRetiring ? nil : super.hitTest(point) }
+
+    func retire() {
+        isRetiring = true
+        setAccessibilityElement(false)
+    }
+
     override func accessibilityPerformPress() -> Bool {
-        guard let click = click else { return false }
+        guard !isRetiring, let click = click else { return false }
         click()
         return true
     }
@@ -228,13 +287,33 @@ final class TileView: NSView, NSDraggingSource {
         dragStarted = false
     }
 
+    private var isInlineMember: Bool { inlineFolderID != nil && !caption }
+
     var iconBounds: NSRect {
         let baseline = caption ? 22.0 : 0
         let band = max(0, bounds.height - baseline)
         let scale = band / (appearanceOptions.dockSize + DockMetrics.indicatorSpace)
-        let side = max(0, min(bounds.width - 2 * appearanceOptions.iconPadding * scale, appearanceOptions.effectiveIconSize * scale))
-        return NSRect(x: bounds.midX - side / 2, y: baseline + band / 2 + 1.5 * scale - side / 2,
-                      width: side, height: side)
+        var side = min(bounds.width - 2 * appearanceOptions.iconPadding * scale,
+                       appearanceOptions.effectiveIconSize * scale)
+        var centerY = baseline + band / 2 + 1.5 * scale
+        if isInlineMember {
+            // Reserve room for the pill even when the app is idle.
+            let indicatorBand = DockMetrics.inlineIndicatorGap + DockMetrics.indicatorHeight
+            let margins = 2 * (DockMetrics.inlineGroupInset + DockMetrics.inlineContentPadding)
+            side = min(side, band - (indicatorBand + margins) * scale)
+            centerY = band / 2 + indicatorBand * scale / 2
+        }
+        side = max(0, side)
+        return NSRect(x: bounds.midX - side / 2, y: centerY - side / 2, width: side, height: side)
+    }
+
+    var runningIndicatorBounds: NSRect {
+        let baseline = caption ? 22.0 : 0
+        let scale = (bounds.height - baseline) / (appearanceOptions.dockSize + DockMetrics.indicatorSpace)
+        let height = DockMetrics.indicatorHeight * scale
+        let y = isInlineMember ? iconBounds.minY - DockMetrics.inlineIndicatorGap * scale - height
+                               : baseline + 1.5 * scale
+        return NSRect(x: bounds.midX - 4 * scale, y: y, width: 8 * scale, height: height)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -246,7 +325,6 @@ final class TileView: NSView, NSDraggingSource {
             return
         }
         guard !tile.kind.isSpacer else { return }
-        let baseline = caption ? 22.0 : 0
         let rect = iconBounds
         if tile.kind == .appFolder {
             let plate = rect.insetBy(dx: 1 * scale, dy: 1 * scale)
@@ -288,11 +366,9 @@ final class TileView: NSView, NSDraggingSource {
             }
         }
         if face.running {
-            let size = NSSize(width: 8 * scale, height: 2.5 * scale)
-            let pill = NSRect(x: bounds.midX - size.width / 2, y: baseline + 1.5 * scale,
-                              width: size.width, height: size.height)
+            let pill = runningIndicatorBounds
             NSColor.labelColor.withAlphaComponent(0.78).setFill()
-            NSBezierPath(roundedRect: pill, xRadius: size.height / 2, yRadius: size.height / 2).fill()
+            NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
         }
         if caption {
             face.title.draw(in: NSRect(x: 4, y: 1, width: bounds.width - 8, height: 17), withAttributes: [
@@ -342,10 +418,12 @@ struct DockDropPreview {
 final class InlineFolderBackdrop: NSView {
     private let radius: CGFloat
     private let backgroundOpacity: CGFloat
+    private let dockDarkness: Double
 
-    init(frame: NSRect, scale: CGFloat, backgroundOpacity: CGFloat) {
+    init(frame: NSRect, scale: CGFloat, backgroundOpacity: CGFloat, dockDarkness: Double) {
         self.radius = 16 * scale
         self.backgroundOpacity = backgroundOpacity
+        self.dockDarkness = dockDarkness
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .duringViewResize
@@ -365,20 +443,25 @@ final class InlineFolderBackdrop: NSView {
         guard rect.width > 0, rect.height > 0 else { return }
         let corner = min(radius, rect.width / 2, rect.height / 2)
         let path = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let top = NSColor.black.withAlphaComponent((dark ? 0.30 : 0.18) * backgroundOpacity)
-        let bottom = NSColor.black.withAlphaComponent((dark ? 0.14 : 0.07) * backgroundOpacity)
+        let darkAppearance = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let lift = darkAppearance || dockDarkness >= 55
+        let tint = NSColor(srgbRed: lift ? 0.79 : 0.28, green: lift ? 0.79 : 0.28,
+                           blue: lift ? 0.79 : 0.28, alpha: 1)
+        let strength = 0.78 + 0.22 * backgroundOpacity
+        let top = tint.withAlphaComponent((lift ? 0.24 : 0.29) * strength)
+        let bottom = tint.withAlphaComponent((lift ? 0.15 : 0.18) * strength)
         NSGradient(starting: bottom, ending: top)?.draw(in: path, angle: 90)
-        NSColor(white: dark ? 1 : 0, alpha: 0.18).setStroke()
+        tint.withAlphaComponent(lift ? 0.36 : 0.32).setStroke()
         path.lineWidth = 0.75
         path.stroke()
     }
 }
 
 final class DockContents: NSView {
-    var tiles: [TileView] { subviews.compactMap { $0 as? TileView } }
+    var tileViews: [TileView] { subviews.compactMap { $0 as? TileView } }
+    var tiles: [TileView] { tileViews.filter { !$0.isRetiring } }
     var groupBackdrop: NSView?
-    var inlineFolderBackdrop: InlineFolderBackdrop?
+    var inlineFolderBackdrops: [String: InlineFolderBackdrop] = [:]
     var proposedDrop: ((DockDragItem, NSPoint) -> DockDropPreview?)?
     var performDrop: ((DockDragItem, DockDropTarget) -> Bool)?
     var appFromFile: ((String) -> DockDragItem?)?

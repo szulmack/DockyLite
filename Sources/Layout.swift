@@ -59,6 +59,27 @@ struct DockWidth {
     }
 }
 
+enum DockBackgroundMode: String, Codable, CaseIterable {
+    case system, light, dark, custom
+
+    var title: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        case .custom: return "Custom Color"
+        }
+    }
+}
+
+struct DockBackgroundColor: Codable, Equatable {
+    let red: UInt8
+    let green: UInt8
+    let blue: UInt8
+
+    static let standard = DockBackgroundColor(red: 77, green: 119, blue: 171)
+}
+
 struct DockPreferences: Codable, Equatable {
     var dockSize = 65.0
     var iconSize = 53.0
@@ -67,6 +88,14 @@ struct DockPreferences: Codable, Equatable {
     var separatorStyle: SeparatorStyle?
     var groupAppsByDragging: Bool?
     var transparency = 0.0
+    var backgroundMode: DockBackgroundMode?
+    var backgroundColor: DockBackgroundColor?
+    private var backgroundDarkness: Double?
+
+    var darkness: Double {
+        get { backgroundDarkness ?? 0 }
+        set { backgroundDarkness = newValue }
+    }
     var cornerRadius = 31.0
     var dimIdleIcons = true
     var showRunningIndicators = true
@@ -94,6 +123,9 @@ struct DockPreferences: Codable, Equatable {
         result.iconPadding = clamp(iconPadding, to: 0...8, fallback: defaults.iconPadding)
         result.spacerWidth = clamp(spacerWidth, to: 8...48, fallback: defaults.spacerWidth)
         result.transparency = clamp(transparency, to: 0...90, fallback: defaults.transparency)
+        if let backgroundDarkness = backgroundDarkness {
+            result.darkness = clamp(backgroundDarkness, to: 0...100, fallback: 0)
+        }
         result.cornerRadius = clamp(cornerRadius, to: 12...48, fallback: defaults.cornerRadius)
         result.autoHideDelay = clamp(autoHideDelay, to: 0.2...4, fallback: defaults.autoHideDelay)
         return result

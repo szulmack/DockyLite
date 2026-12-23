@@ -1,6 +1,6 @@
 import Foundation
 
-enum DockDragItem: Codable, Equatable {
+enum DockDragItem: Codable, Hashable {
     case tile(String)
     case folderApp(folder: String, bundleID: String)
     case availableApp(String)

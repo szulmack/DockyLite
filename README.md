@@ -12,10 +12,10 @@ Docky Lite uses AppKit and Foundation. It runs locally and keeps its layout on y
 
 ## Install on Ventura
 
-Get the Intel preview archive from [GitHub Releases](https://github.com/szulmack/DockyLite/releases). Verify the download from the folder containing the ZIP and its checksum file:
+Get the Intel preview archive from [the Ventura 1.1.0 preview](https://github.com/szulmack/DockyLite/releases/tag/v1.1.0). Verify the download from the folder containing the ZIP and its checksum file:
 
 ```sh
-shasum -a 256 -c DockyLite-1.0.0-macos-ventura-x86_64.zip.sha256
+shasum -a 256 -c DockyLite-1.1.0-macos-ventura-x86_64.zip.sha256
 ```
 
 The check prints the archive filename followed by `OK`. The preview ZIP is ad-hoc signed. If Gatekeeper declines to open the downloaded app, use the source build below. The preview was tested on macOS 13.7.8 with Swift 5.8.1 Command Line Tools.
@@ -39,7 +39,7 @@ Move the pointer to the center of the screen’s bottom edge to reveal Docky Lit
 
 ## Preferences
 
-- **Appearance** controls dock size, icon size and padding, background transparency, corner radius, running indicators and the running-app group. The transparency slider leaves icons, separators and running indicators at their existing opacity.
+- **Appearance** controls sizing, corner radius, and running-app indicators. Under **Background**, choose **System**, **Light**, **Dark**, or **Custom Color**, then use the color swatch for a custom tint. **Background Transparency** controls how much of the desktop shows through. **Darkness** shades the chosen background. Icons, separators and running indicators keep their own opacity.
 - **Behavior** controls auto-hide and its delay, display following, Spaces and fullscreen visibility. Tick **Start at login and hide the macOS Dock** to do both. If Ventura requests approval, use **Open Login Items…** in that tab.
 - **Layout** adds fixed spacers, flexible spacers, separators, Launchpad and Mission Control. Flexible spacers share the remaining display width and shrink to the configured spacer width before the dock scales down. Right-click a tile to insert a spacer after it or remove a spacer. **Create folders by dropping one app onto another** is enabled by default.
 - Choose **Thin Line**, **Bold Line** or **Dots** as the default separator style in **Layout**. A separator’s context menu can override its style.
@@ -47,7 +47,7 @@ Move the pointer to the center of the screen’s bottom edge to reveal Docky Lit
 ## Use
 
 - Click an app to launch, focus or reopen it. The white pill indicates a running app. Unpinned running apps appear together in a shaded group.
-- Click an app folder to roll out its grid above the dock. Right-click and choose **Use Inline Rollout** to expand that folder along the dock on click. A shaded inset groups its app tiles. Only installed, launchable apps are shown. Unresolved entries stay in the local layout in their original order.
+- Click an app folder to roll out its grid above the dock. Right-click a folder and choose **Use Inline Rollout**, then click it to show its apps along the dock. Open another inline folder to show both at once. Each folder has its own softly shaded group. Running indicators sit inside the group below the app icons. Click an open folder’s chevron to close just that folder. Only installed, launchable apps are shown. Unresolved entries stay in the local layout in their original order.
 - Click Downloads to fan up to seven recent files out of the Downloads icon. The most recent file is shown in front of the folder. Click a file’s icon or name to open it, or **Open in Finder** to see the full folder. Trash opens the home Trash in Finder and switches between the native empty and full icons as that folder changes. Docky Lite uses Trash directory metadata to determine the icon state. If macOS blocks file notifications, the icon refreshes every two seconds while the dock is visible. The tooltip reports if macOS also blocks determining the state.
 - Drag an app onto the center of another app to group them in a new folder called **Apps**. Right-click the folder and choose **Rename Folder…**. Dropping on a tile edge reorders the dock. A blue outline marks a grouping target and a blue line marks an insertion point.
 - Drop an app onto an existing folder to add it. In an open folder, drag on either side of a member to set the order. Drag a member onto another folder to move it, or onto an insertion line in the pinned section to make it a standalone pin. Apps can also be dragged in from Finder.
