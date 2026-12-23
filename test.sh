@@ -21,7 +21,10 @@ if [ "${1:-}" = "--gui" ]; then
     /usr/bin/open -n -g -W --stdout "$scratch/gui.out" --stderr "$scratch/gui.err" "$app" --args --smoke-test --attention-fixture "$probe"
     cat "$scratch/gui.err" >&2
     cat "$scratch/gui.out"
+    /usr/bin/grep -q '^Verified window thumbnail sizing' "$scratch/gui.out"
+    /usr/bin/grep -q '^Verified wider spacing between icons and separators' "$scratch/gui.out"
     /usr/bin/grep -q '^Verified the dock background modes' "$scratch/gui.out"
+    /usr/bin/grep -q '^Verified the background blur control' "$scratch/gui.out"
     /usr/bin/grep -q '^Verified the inline folder backdrop' "$scratch/gui.out"
     /usr/bin/grep -q '^Verified AppKit drag targets' "$scratch/gui.out"
     /usr/bin/grep -q '^Verified native informational and critical requests' "$scratch/gui.out"

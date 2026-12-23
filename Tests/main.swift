@@ -219,12 +219,18 @@ private func preferenceTests(_ root: URL) throws {
     layout.remove(spacer.id)
     try check(!layout.pinned.contains(where: { $0.id == spacer.id }), "spacers can be removed")
     var options = layout.preferences
+    try check(options.itemSpacing == 0, "older preferences retain their original spacing")
+    try check(options.blur == 100, "older preferences retain full system blur")
+    try check(layout.windowThumbnails != true, "window thumbnails require opt-in")
+    layout.windowThumbnails = true
     options.dockSize = 48
     options.iconPadding = 6
+    options.itemSpacing = 16
     options.transparency = 38
     options.backgroundMode = .custom
     options.backgroundColor = DockBackgroundColor(red: 63, green: 110, blue: 169)
     options.darkness = 27
+    options.blur = 42
     options.followPointer = false
     options.showOnAllSpaces = false
     options.hideInFullscreen = false
@@ -233,9 +239,18 @@ private func preferenceTests(_ root: URL) throws {
     layout.startAtLoginAndHideDock = true
     try files.save(layout)
     try check(try files.load() == layout, "Preferences and the explicit autostart choice survive relaunch")
+    try check(try files.load().preferences.itemSpacing == 16 && files.load().preferences.effectiveIconSize == 36,
+              "extra spacing persists independently of icon size")
     try check(try files.load().preferences.darkness == 27 && files.load().preferences.transparency == 38,
               "background darkness and transparency persist independently")
+    try check(try files.load().preferences.blur == 42, "blur strength survives relaunch")
+    options.blur = -20
+    try check(options.bounded.blur == 0, "blur can be turned off")
+    options.blur = 120
+    try check(options.bounded.blur == 100, "blur is bounded to full strength")
     options.darkness = 110
+    options.itemSpacing = 500
+    try check(options.bounded.itemSpacing == 24, "item spacing is bounded")
     try check(options.bounded.darkness == 100 && DockPreferences.standard.darkness == 0,
               "darkness is bounded and older preferences use the system appearance")
 }

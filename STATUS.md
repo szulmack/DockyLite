@@ -135,3 +135,33 @@
 
 - Centered the combined icon and running indicator within each inline group. Indicators sit inside the group with balanced vertical padding. The group uses a softer gray wash and a thin border.
 - All 107 assertions and the Ventura GUI smoke test passed. The smoke check verifies the padding and tint at high transparency, including with larger icons. The existing app in `/Applications` was updated with its signing requirement preserved.
+
+## Item spacing
+
+- **Preferences › Appearance › Item Spacing** adds up to 24 pt between dock items, including separators. Existing layouts start at 0 pt. The former Icon Padding slider is now **Icon Inset**.
+- All 110 assertions and the AppKit smoke test passed on Ventura 13.7.8. The GUI test increased spacing by 16 pt, checked the distances on both sides of the separator and between icons, and verified the icons kept their rendered size before fit-to-width scaling.
+- Updated the signed copy in `/Applications`. It loads the change on its next launch.
+
+## Background blur
+
+- **Preferences › Appearance › Background Blur** blends in the macOS glass material from 0% to 100%. Existing layouts start at 100%. The background tint and border are drawn separately, and the control follows macOS Reduce Transparency.
+- All 114 assertions and the Ventura GUI smoke test passed. The smoke test checks the material mask at 0%, 40%, and 100% and verifies that the tint and darkness are preserved across those settings.
+- Updated the signed copy in `/Applications`. The updated preferences appear on its next launch.
+
+## Full blur at high transparency
+
+- **Background Blur** controls the strength of the AppKit material. **Background Transparency** adjusts the tint and shading. The material now reaches full strength even when the tint is very transparent.
+- All 114 assertions and the Ventura GUI smoke test passed. A temporary window test measured generated stripes behind the dock material. At 68% transparency, stripe contrast measured 0.618 with blur off, 0.421 with the previous maximum, and 0.000 at the corrected 100%. At 90% transparency and 100% blur, it measured 0.004.
+- Updated and restarted the signed copy in `/Applications` with Background Blur set to 100%.
+
+## On-demand window thumbnails
+
+- Enable **Show window thumbnails on hover** in Preferences › Behavior. A short hover requests one set of snapshots for the running app. Screen Recording allows previews and Accessibility enables raising the selected window.
+- All 115 assertions and the Ventura GUI smoke test passed, including capture of the app’s own Preferences window, thumbnail sizing, selection callbacks and pointer travel across the panel gap. Precise window raising depends on Accessibility access.
+- Verified the signed replacement in /Applications and its running process after restart.
+
+## Stage Manager thumbnails
+
+- Switched hover previews to ScreenCaptureKit’s desktop-independent window filter. A worker requests one complete frame per eligible window, stops on timeout and skips remaining captures when the hover ends. A unique title can identify a window that moved during activation.
+- All 115 assertions and the Ventura GUI smoke test passed with Stage Manager enabled. The smoke test captured Docky Lite’s Preferences window through ScreenCaptureKit and checked sizing and selection. The user confirmed that previews of inactive Stage Manager windows work on Ventura.
+- Verified the signed copy in /Applications after restart.

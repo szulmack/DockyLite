@@ -11,7 +11,7 @@ final class PreferencesWindow: NSWindowController, NSWindowDelegate {
 
     init(change: @escaping ((inout Layout) -> Void) -> Void, toggleLogin: @escaping () -> Void,
          openLoginItems: @escaping () -> Void, enableWindowSwitching: @escaping () -> Void) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 525, height: 510),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 525, height: 540),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init(window: window)
         window.title = "Docky Lite Preferences"
@@ -35,10 +35,12 @@ final class PreferencesWindow: NSWindowController, NSWindowDelegate {
         appearance.spacing = 12
         appearance.addArrangedSubview(slider("Dock Size", range: 42...96, unit: " pt", key: \.dockSize, change: change))
         appearance.addArrangedSubview(slider("Icon Size", range: 24...90, unit: " pt", key: \.iconSize, change: change))
-        appearance.addArrangedSubview(slider("Icon Padding", range: 0...8, unit: " pt", key: \.iconPadding, change: change))
+        appearance.addArrangedSubview(slider("Icon Inset", range: 0...8, unit: " pt", key: \.iconPadding, change: change))
+        appearance.addArrangedSubview(slider("Item Spacing", range: 0...24, unit: " pt", key: \.itemSpacing, change: change))
         appearance.addArrangedSubview(slider("Corner Radius", range: 12...48, unit: " pt", key: \.cornerRadius, change: change))
         appearance.addArrangedSubview(section("Background"))
         appearance.addArrangedSubview(backgroundPicker(change: change))
+        appearance.addArrangedSubview(slider("Background Blur", range: 0...100, unit: "%", key: \.blur, change: change))
         appearance.addArrangedSubview(slider("Background Transparency", range: 0...90, unit: "%", key: \.transparency, change: change))
         appearance.addArrangedSubview(slider("Darkness", range: 0...100, unit: "%", key: \.darkness, change: change))
         appearance.addArrangedSubview(section("Applications"))
@@ -88,6 +90,19 @@ final class PreferencesWindow: NSWindowController, NSWindowDelegate {
         bind(downloads) { sender in change { $0.watchDownloads = sender.state == .on } }
         bindings.append { layout, _ in downloads.state = layout.watchDownloads == true ? .on : .off }
         behavior.addArrangedSubview(downloads)
+        let thumbnails = NSButton(checkboxWithTitle: "Show window thumbnails on hover", target: nil, action: nil)
+        bind(thumbnails) { sender in change { $0.windowThumbnails = sender.state == .on } }
+        behavior.addArrangedSubview(thumbnails)
+        let permission = pushButton("Allow Screen Recording for Thumbnails…") {
+            if !CGRequestScreenCaptureAccess() {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+            }
+        }
+        behavior.addArrangedSubview(permission)
+        bindings.append { model, _ in
+            thumbnails.state = model.windowThumbnails == true ? .on : .off
+            permission.isHidden = model.windowThumbnails != true || CGPreflightScreenCaptureAccess()
+        }
         behavior.addArrangedSubview(pushButton("Enable Window Switching…", action: enableWindowSwitching))
         addTab("Behavior", stack: behavior, to: tabs)
 
@@ -191,6 +206,10 @@ final class PreferencesWindow: NSWindowController, NSWindowDelegate {
             let value = key == \.iconSize ? options.effectiveIconSize : options[keyPath: key]
             if key == \.iconSize { slider.maxValue = min(range.upperBound, options.dockSize - 2 * options.iconPadding) }
             if key == \.autoHideDelay { slider.isEnabled = layout.autoHide }
+            if key == \.blur {
+                slider.isEnabled = !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+                slider.toolTip = slider.isEnabled ? nil : "macOS Reduce Transparency is on"
+            }
             slider.doubleValue = value
             reading.stringValue = (step == 1 ? String(Int(value.rounded())) : String(format: "%.1f", value)) + unit
         }

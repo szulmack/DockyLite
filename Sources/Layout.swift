@@ -84,13 +84,20 @@ struct DockPreferences: Codable, Equatable {
     var dockSize = 65.0
     var iconSize = 53.0
     var iconPadding = 3.0
+    private var additionalItemSpacing: Double?
     var spacerWidth = 22.0
     var separatorStyle: SeparatorStyle?
     var groupAppsByDragging: Bool?
     var transparency = 0.0
     var backgroundMode: DockBackgroundMode?
     var backgroundColor: DockBackgroundColor?
+    private var backgroundBlur: Double?
     private var backgroundDarkness: Double?
+
+    var blur: Double {
+        get { backgroundBlur ?? 100 }
+        set { backgroundBlur = newValue }
+    }
 
     var darkness: Double {
         get { backgroundDarkness ?? 0 }
@@ -112,6 +119,11 @@ struct DockPreferences: Codable, Equatable {
 
     var effectiveIconSize: Double { min(iconSize, dockSize - 2 * iconPadding) }
 
+    var itemSpacing: Double {
+        get { additionalItemSpacing ?? 0 }
+        set { additionalItemSpacing = newValue }
+    }
+
     var bounded: Self {
         var result = self
         func clamp(_ value: Double, to range: ClosedRange<Double>, fallback: Double) -> Double {
@@ -121,8 +133,14 @@ struct DockPreferences: Codable, Equatable {
         result.dockSize = clamp(dockSize, to: 42...96, fallback: defaults.dockSize)
         result.iconSize = clamp(iconSize, to: 24...90, fallback: defaults.iconSize)
         result.iconPadding = clamp(iconPadding, to: 0...8, fallback: defaults.iconPadding)
+        if let spacing = additionalItemSpacing {
+            result.itemSpacing = clamp(spacing, to: 0...24, fallback: defaults.itemSpacing)
+        }
         result.spacerWidth = clamp(spacerWidth, to: 8...48, fallback: defaults.spacerWidth)
         result.transparency = clamp(transparency, to: 0...90, fallback: defaults.transparency)
+        if let blur = backgroundBlur {
+            result.blur = clamp(blur, to: 0...100, fallback: defaults.blur)
+        }
         if let backgroundDarkness = backgroundDarkness {
             result.darkness = clamp(backgroundDarkness, to: 0...100, fallback: 0)
         }
@@ -141,6 +159,7 @@ struct Layout: Codable, Equatable {
     var dockPreferences: DockPreferences?
     var startAtLoginAndHideDock: Bool?
     var watchDownloads: Bool?
+    var windowThumbnails: Bool?
 
     var preferences: DockPreferences { dockPreferences?.bounded ?? .standard }
 

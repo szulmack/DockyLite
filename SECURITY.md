@@ -13,3 +13,5 @@ Check the archive against the SHA-256 file published with the GitHub release. Th
 ## Optional system access
 
 Docky Lite uses Accessibility only for optional window control and related attention cues. Native Dock hiding is opt-in. It journals the two auto-hide preferences it changes and uses a same-user watchdog to restore them. The README documents recovery and how to remove the app.
+
+Window thumbnails are off by default. When enabled with Screen Recording access, hovering over a running app requests one frame per eligible window, including windows in other Stage Manager groups. Thumbnails stay in memory and disappear when the preview closes. Turn them off in **Preferences › Behavior** or revoke Screen Recording in macOS System Settings.

@@ -26,9 +26,12 @@ extension DockBackgroundColor {
 
 final class DockGlass: NSView {
     let backdrop: Glass
+    let sheen: NSView
 
     init(radius: CGFloat, preferences: DockPreferences) {
-        backdrop = Glass(radius: radius, dockAppearance: preferences)
+        let material = Glass(radius: radius, dockAppearance: preferences)
+        backdrop = material
+        sheen = GlassSheen(radius: radius, dockAppearance: preferences, backgroundOpacity: material.backgroundOpacity)
         super.init(frame: .zero)
         switch preferences.backgroundMode ?? .system {
         case .system: break
@@ -42,6 +45,10 @@ final class DockGlass: NSView {
         backdrop.frame = bounds
         backdrop.autoresizingMask = [.width, .height]
         addSubview(backdrop)
+        // Keep the tint and border visible even when the blur is off.
+        sheen.frame = bounds
+        sheen.autoresizingMask = [.width, .height]
+        addSubview(sheen)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -52,7 +59,9 @@ final class Glass: NSVisualEffectView {
 
     init(radius: CGFloat, dockAppearance: DockPreferences? = nil) {
         let transparency = dockAppearance?.transparency ?? 0
-        let opacity = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 1 - transparency / 100
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let opacity = reduceTransparency ? 1 : 1 - transparency / 100
+        let blurOpacity = reduceTransparency ? 1 : (dockAppearance?.blur ?? 100) / 100
         backgroundOpacity = opacity
         super.init(frame: .zero)
         material = dockAppearance == nil ? .popover : .sidebar
@@ -63,21 +72,24 @@ final class Glass: NSVisualEffectView {
         // material itself so both the blur and WindowServer shadow round off.
         let edge = ceil(radius)
         let mask = NSImage(size: NSSize(width: edge * 2 + 2, height: edge * 2 + 2), flipped: false) { rect in
-            NSColor.white.withAlphaComponent(opacity).setFill()
+            NSColor.white.withAlphaComponent(blurOpacity).setFill()
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
             return true
         }
         mask.capInsets = NSEdgeInsets(top: edge, left: edge, bottom: edge, right: edge)
         mask.resizingMode = .stretch
         maskImage = mask
+        isHidden = blurOpacity == 0
 
         wantsLayer = true
         layer?.cornerRadius = radius
         layer?.masksToBounds = true
-        let surface = GlassSheen(radius: radius, dockAppearance: dockAppearance, backgroundOpacity: opacity)
-        surface.frame = bounds
-        surface.autoresizingMask = [.width, .height]
-        addSubview(surface)
+        if dockAppearance == nil {
+            let surface = GlassSheen(radius: radius, dockAppearance: nil, backgroundOpacity: opacity)
+            surface.frame = bounds
+            surface.autoresizingMask = [.width, .height]
+            addSubview(surface)
+        }
     }
 
     required init?(coder: NSCoder) { nil }

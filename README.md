@@ -12,10 +12,10 @@ Docky Lite uses AppKit and Foundation. It runs locally and keeps its layout on y
 
 ## Install on Ventura
 
-Get the Intel preview archive from [the Ventura 1.1.0 preview](https://github.com/szulmack/DockyLite/releases/tag/v1.1.0). Verify the download from the folder containing the ZIP and its checksum file:
+Get the Intel preview archive from [the Ventura 1.2.0 preview](https://github.com/szulmack/DockyLite/releases/tag/v1.2.0). Verify the download from the folder containing the ZIP and its checksum file:
 
 ```sh
-shasum -a 256 -c DockyLite-1.1.0-macos-ventura-x86_64.zip.sha256
+shasum -a 256 -c DockyLite-1.2.0-macos-ventura-x86_64.zip.sha256
 ```
 
 The check prints the archive filename followed by `OK`. The preview ZIP is ad-hoc signed. If Gatekeeper declines to open the downloaded app, use the source build below. The preview was tested on macOS 13.7.8 with Swift 5.8.1 Command Line Tools.
@@ -39,7 +39,9 @@ Move the pointer to the center of the screen’s bottom edge to reveal Docky Lit
 
 ## Preferences
 
-- **Appearance** controls sizing, corner radius, and running-app indicators. Under **Background**, choose **System**, **Light**, **Dark**, or **Custom Color**, then use the color swatch for a custom tint. **Background Transparency** controls how much of the desktop shows through. **Darkness** shades the chosen background. Icons, separators and running indicators keep their own opacity.
+- **Appearance** controls sizing, corner radius, and running-app indicators. Under **Background**, choose **System**, **Light**, **Dark**, or **Custom Color**, then use the color swatch for a custom tint. **Background Transparency** controls how much tint and shading the dock adds. **Darkness** shades the chosen background. Icons, separators and running indicators keep their own opacity.
+- **Background Blur** sets how strongly the dock blends in the macOS glass effect. Use **0%** for a clear backdrop, **50%** for a softer effect, or **100%** to fully blur the background, even at high transparency. macOS disables this control while **Reduce Transparency** is on.
+- In **Appearance**, raise **Item Spacing** to widen the gaps between icons, separators, and other dock items. Start at **8 pt** to see a wider gap, or return to **0 pt** for the original layout. **Icon Inset** controls how much room an icon has inside its tile. The dock scales as a whole when it reaches the available screen width.
 - **Behavior** controls auto-hide and its delay, display following, Spaces and fullscreen visibility. Tick **Start at login and hide the macOS Dock** to do both. If Ventura requests approval, use **Open Login Items…** in that tab.
 - **Layout** adds fixed spacers, flexible spacers, separators, Launchpad and Mission Control. Flexible spacers share the remaining display width and shrink to the configured spacer width before the dock scales down. Right-click a tile to insert a spacer after it or remove a spacer. **Create folders by dropping one app onto another** is enabled by default.
 - Choose **Thin Line**, **Bold Line** or **Dots** as the default separator style in **Layout**. A separator’s context menu can override its style.
@@ -52,6 +54,16 @@ Move the pointer to the center of the screen’s bottom edge to reveal Docky Lit
 - Drag an app onto the center of another app to group them in a new folder called **Apps**. Right-click the folder and choose **Rename Folder…**. Dropping on a tile edge reorders the dock. A blue outline marks a grouping target and a blue line marks an insertion point.
 - Drop an app onto an existing folder to add it. In an open folder, drag on either side of a member to set the order. Drag a member onto another folder to move it, or onto an insertion line in the pinned section to make it a standalone pin. Apps can also be dragged in from Finder.
 - Release a tile or folder member well outside the dock and its open folder to remove it from Docky Lite. Press **Esc** to cancel. A drag-off leaves installed apps and files on disk. Right-click the dock background for **Restore Finder**, **Restore Downloads**, **Restore Trash**, or **Show Removed Running Apps** when applicable. Drag an app in from Finder to pin it again.
+
+## Window thumbnails
+
+Open **Preferences › Behavior** and tick **Show window thumbnails on hover**. If prompted by the button below it, choose **Allow Screen Recording for Thumbnails…**. In **System Settings › Privacy & Security › Screen Recording**, allow Docky Lite and reopen the app if Ventura asks. Enable **Window Switching** in Behavior for precise window selection with Accessibility.
+
+Pause over a running app’s dock icon for about half a second. With Stage Manager on, try an app in the side strip. Each preview should show the window’s contents at the normal thumbnail size. Click a thumbnail to bring its window forward. Scroll sideways for more windows. Moving away closes the strip.
+
+Docky Lite asks ScreenCaptureKit for each window independently of its desktop position. It stops after one complete frame or a short timeout and keeps the thumbnails in memory. Minimized windows, other Spaces and protected content may be unavailable.
+
+Without Screen Recording access, ordinary dock clicks still work. Without Accessibility, a thumbnail click activates the app. Untick the checkbox to turn off previews. You can revoke Screen Recording in the same System Settings pane.
 
 ## Import and reset your layout
 

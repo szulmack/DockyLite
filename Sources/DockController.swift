@@ -16,6 +16,9 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var awaitingQuit = false
     private let panel = DockPanel()
     private var popup: DockPanel?
+    private weak var thumbnailTile: TileView?
+    private var hoverTimer: Timer?
+    private let thumbnailQueue = DispatchQueue(label: "DockyLite.thumbnails", qos: .userInitiated)
     private var expandedFolders = Set<String>()
     private var screen: NSScreen?
     private var hideTimer: Timer?
@@ -95,6 +98,11 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             observe(ws, name) { [weak self] _ in self?.workspaceChanged() }
+        }
+        observe(ws, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { [weak self] _ in
+            guard let self = self else { return }
+            self.render(on: self.screen)
+            self.refreshPreferencesWindow()
         }
         observe(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
             self?.screen = nil
@@ -182,6 +190,11 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func pointerEvent(_ event: NSEvent, isGlobal: Bool) {
         guard !smoke, activeDrag == nil else { return }
+        if event.type == .mouseMoved {
+            trackThumbnailHover()
+        } else if event.window !== popup || isGlobal {
+            cancelThumbnails()
+        }
         if event.type == .leftMouseDown || event.type == .rightMouseDown {
             if isGlobal { closePopup() }
             if let stack = popup?.contentView as? DownloadsStack,
@@ -249,16 +262,18 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var fullscreen = false
 
-    private func sectionWidth(_ tiles: [Tile]) -> CGFloat {
-        tiles.reduce(0) { $0 + tileWidth($1) }
+    private func sectionWidth(_ tiles: [Tile], preferences: DockPreferences) -> CGFloat {
+        tiles.reduce(0) { $0 + tileWidth($1, preferences: preferences) }
     }
 
-    private func tileWidth(_ tile: Tile) -> CGFloat {
+    private func tileWidth(_ tile: Tile, preferences: DockPreferences) -> CGFloat {
+        let baseWidth: CGFloat
         switch tile.kind {
-        case .divider: return 13
-        case .spacer, .flexibleSpacer: return layout.preferences.spacerWidth
-        default: return layout.preferences.dockSize
+        case .divider: baseWidth = 13
+        case .spacer, .flexibleSpacer: baseWidth = preferences.spacerWidth
+        default: baseWidth = preferences.dockSize
         }
+        return baseWidth + preferences.itemSpacing
     }
 
     private var currentContents: DockContents? {
@@ -267,6 +282,7 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func render(on target: NSScreen? = nil, animateFolders: Bool = false) {
         guard activeDrag == nil, let target = target ?? pointerScreen(NSEvent.mouseLocation) else { return }
+        cancelThumbnails()
         dockMotion?.invalidate()
         dockMotion = nil
         let previous = screen == target && panel.isVisible ? currentContents : nil
@@ -296,7 +312,8 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         expandedFolders.formIntersection(inlineMembers.keys)
         let groupPadding: CGFloat = running.isEmpty ? 0 : (preferences.shadeRunningGroup ? 7 : 3)
         let tiles = pinned.flatMap { [$0] + (inlineMembers[$0.id] ?? []) } + running + layout.trailing
-        let natural = tiles.isEmpty ? 110 : DockMetrics.inset * 2 + sectionWidth(tiles) + groupPadding * 2 + 5
+        let natural = tiles.isEmpty ? 110 : DockMetrics.inset * 2
+            + sectionWidth(tiles, preferences: preferences) + groupPadding * 2 + 5
         let safeFrame = target.visibleFrame
         let sizing = DockWidth(naturalWidth: natural, availableWidth: safeFrame.width - 24,
                                flexibleCount: tiles.filter { $0.kind == .flexibleSpacer }.count)
@@ -314,7 +331,8 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var x = DockMetrics.inset * scale
         func add(_ tiles: [Tile], inFolder folderID: String? = nil) {
             for tile in tiles {
-                let width = sizing.tileWidth(tileWidth(tile), flexible: tile.kind == .flexibleSpacer)
+                let width = sizing.tileWidth(tileWidth(tile, preferences: preferences),
+                                             flexible: tile.kind == .flexibleSpacer)
                 let frame = NSRect(x: x, y: folderID == nil ? 6 * scale : inlineY, width: width, height: height)
                 let member = folderID.flatMap { folder in
                     tile.bundleID.map { DockDragItem.folderApp(folder: folder, bundleID: $0) }
@@ -341,7 +359,7 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !running.isEmpty {
             if preferences.shadeRunningGroup {
                 let backdrop = NSView(frame: NSRect(x: x + 2 * scale, y: 10 * scale,
-                                                    width: (sectionWidth(running) + 8) * scale,
+                                                    width: (sectionWidth(running, preferences: preferences) + 8) * scale,
                                                     height: size.height - 20 * scale))
                 backdrop.wantsLayer = true
                 backdrop.layer?.cornerRadius = 23 * scale
@@ -990,7 +1008,56 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private func cancelThumbnails() {
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        thumbnailTile = nil
+        if popup?.contentView is ThumbnailStrip { closePopup() }
+    }
+
+    private func trackThumbnailHover() {
+        guard visible, layout.windowThumbnails == true, !menuOpen, dockMotion == nil,
+              popup == nil || popup?.contentView is ThumbnailStrip else { return }
+        let mouse = NSEvent.mouseLocation
+        if let frame = popup?.frame, let anchor = thumbnailTile,
+           ThumbnailStrip.containsPointer(mouse, popup: frame, tile: panel.convertToScreen(anchor.frame)) { return }
+        let point = panel.convertPoint(fromScreen: mouse)
+        let tile = currentContents?.tiles.first { $0.tile.kind == .app && $0.frame.contains(point) }
+        guard tile !== thumbnailTile else { return }
+        cancelThumbnails()
+        guard let tile = tile, let id = tile.tile.bundleID, let app = apps.runningApp(id) else { return }
+        thumbnailTile = tile
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self, weak tile] timer in
+            guard let self = self, let tile = tile, self.hoverTimer === timer,
+                  !app.isTerminated, CGPreflightScreenCaptureAccess() else { return }
+            let pid = app.processIdentifier
+            self.thumbnailQueue.async { [weak self, weak tile] in
+                let images = WindowThumbnail.snapshots(for: pid) {
+                    DispatchQueue.main.sync { self?.hoverTimer !== timer || app.isTerminated }
+                }
+                DispatchQueue.main.async { [weak self, weak tile] in
+                    guard let self = self, let tile = tile, self.hoverTimer === timer,
+                          !app.isTerminated, self.popup == nil, !self.menuOpen, !images.isEmpty,
+                          let usable = self.screen?.visibleFrame, let center = self.popupAnchor(for: tile) else { return }
+                    let strip = ThumbnailStrip(windows: images, appName: tile.face.title,
+                                               available: usable.width - 16) { [weak self] item in
+                        self?.closePopup()
+                        item.select(in: app)
+                    }
+                    let x = min(max(usable.minX + 8, center.x - strip.frame.width / 2),
+                                usable.maxX - strip.frame.width - 8)
+                    let frame = NSRect(origin: NSPoint(x: x, y: self.dockFrame.maxY + 8), size: strip.frame.size)
+                    self.present(strip, frame: frame, id: tile.tile.id, shadow: true)
+                }
+            }
+        }
+        hoverTimer = timer
+    }
+
     private func closePopup() {
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        thumbnailTile = nil
         popup?.orderOut(nil)
         popup = nil
         popupSource = nil
@@ -1243,6 +1310,40 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stackAnchor = center
     }
 
+    private func verifyItemSpacingSmoke(_ slider: NSSlider) -> Bool {
+        let saved = layout
+        defer {
+            layout = saved
+            render(on: screen)
+            refreshPreferencesWindow()
+        }
+        layout = .standard
+        var options = layout.preferences
+        options.showUnpinnedApps = false
+        layout.dockPreferences = options
+        layout.pin(.app("com.apple.TextEdit"))
+        layout.insertDivider()
+        render(on: screen)
+        guard let before = currentContents?.tiles,
+              before.map(\.tile.kind) == [.app, .app, .divider, .downloads, .trash] else { return false }
+        let width = panel.frame.width
+
+        slider.doubleValue = 16
+        slider.sendAction(slider.action, to: slider.target)
+        guard layout.preferences.itemSpacing == 16, let after = currentContents?.tiles,
+              before.map(\.tile.id) == after.map(\.tile.id),
+              panel.frame.width == width + 16 * CGFloat(before.count) else { return false }
+        for (old, new) in zip(before, after) where old.tile.kind != .divider {
+            guard old.iconBounds.size == new.iconBounds.size else { return false }
+        }
+        for index in 1..<before.count {
+            let oldDistance = before[index].frame.midX - before[index - 1].frame.midX
+            let newDistance = after[index].frame.midX - after[index - 1].frame.midX
+            guard abs(newDistance - oldDistance - 16) < 0.01 else { return false }
+        }
+        return true
+    }
+
     private func verifyPreferencesSmoke() -> Bool {
         let saved = layout
         showPreferences()
@@ -1268,9 +1369,21 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let size = saved.preferences.dockSize == 72 ? 65.0 : 72.0
         slider.doubleValue = size
         slider.sendAction(slider.action, to: slider.target)
-        guard layout.preferences.dockSize == size else { return false }
-        guard let transparency = controls(in: appearanceView).compactMap({ $0 as? NSSlider })
-            .first(where: { $0.accessibilityLabel() == "Background Transparency" }) else { return false }
+        guard layout.preferences.dockSize == size,
+              let itemSpacing = controls(in: appearanceView).compactMap({ $0 as? NSSlider })
+                  .first(where: { $0.accessibilityLabel() == "Item Spacing" }),
+              verifyItemSpacingSmoke(itemSpacing) else { return false }
+        print("Verified wider spacing between icons and separators with the same icon size.")
+        let appearanceControls = controls(in: appearanceView)
+        let sliders = appearanceControls.compactMap { $0 as? NSSlider }
+        guard let transparency = sliders.first(where: { $0.accessibilityLabel() == "Background Transparency" }),
+              let blur = sliders.first(where: { $0.accessibilityLabel() == "Background Blur" }) else { return false }
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        guard blur.isEnabled == !reduceTransparency else { return false }
+        if blur.isEnabled {
+            blur.doubleValue = 100
+            blur.sendAction(blur.action, to: blur.target)
+        }
         let amount = saved.preferences.transparency == 75 ? 35.0 : 75.0
         transparency.doubleValue = amount
         transparency.sendAction(transparency.action, to: transparency.target)
@@ -1279,13 +1392,15 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
               contents.superview === glass, glass.backdrop.superview === glass,
               glass.alphaValue == 1, contents.alphaValue == 1,
               contents.tiles.allSatisfy({ $0.alphaValue == 1 }) else { return false }
-        let expected = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 1 - amount / 100
+        func maskAlpha(_ backdrop: Glass) -> CGFloat? {
+            guard let data = backdrop.maskImage?.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: data) else { return nil }
+            return bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.alphaComponent
+        }
+        let expected = reduceTransparency ? 1 : 1 - amount / 100
         guard abs(glass.backdrop.backgroundOpacity - expected) < 0.001,
-              let data = glass.backdrop.maskImage?.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: data),
-              let center = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2),
-              abs(center.alphaComponent - expected) < 0.015 else { return false }
-        let appearanceControls = controls(in: appearanceView)
+              let alpha = maskAlpha(glass.backdrop),
+              abs(alpha - 1) < 0.015 else { return false }
         guard let background = appearanceControls.compactMap({ $0 as? NSPopUpButton })
                   .first(where: { $0.accessibilityLabel() == "Background Style" }),
               let colorWell = appearanceControls.compactMap({ $0 as? NSColorWell }).first,
@@ -1307,7 +1422,7 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard layout.preferences.backgroundColor == tint else { return false }
 
         func backgroundPixel() -> NSColor? {
-            guard let surface = (panel.contentView as? DockGlass)?.backdrop.subviews.first,
+            guard let surface = (panel.contentView as? DockGlass)?.sheen,
                   let bitmap = surface.bitmapImageRepForCachingDisplay(in: surface.bounds) else { return nil }
             surface.cacheDisplay(in: surface.bounds, to: bitmap)
             return bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB)
@@ -1325,7 +1440,21 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         transparency.doubleValue = amount
         transparency.sendAction(transparency.action, to: transparency.target)
         guard layout.preferences.darkness == 80, layout.preferences.transparency == amount,
-              layout.preferences.backgroundColor == tint else { return false }
+              layout.preferences.backgroundColor == tint, let tintWithDarkness = backgroundPixel() else { return false }
+        if blur.isEnabled {
+            for value in [0.0, 40, 100] {
+                blur.doubleValue = value
+                blur.sendAction(blur.action, to: blur.target)
+                guard layout.preferences.blur == value, layout.preferences.transparency == amount,
+                      layout.preferences.darkness == 80, layout.preferences.backgroundColor == tint,
+                      let glass = panel.contentView as? DockGlass,
+                      glass.backdrop.isHidden == (value == 0),
+                      let alpha = maskAlpha(glass.backdrop), abs(alpha - value / 100) < 0.015,
+                      backgroundPixel() == tintWithDarkness,
+                      currentContents?.tiles.allSatisfy({ $0.alphaValue == 1 }) == true else { return false }
+            }
+        }
+        print("Verified the background blur control and its material mask.")
         print("Verified the dock background modes, color picker, and independent darkness and transparency.")
 
         let behavior = tabs.tabViewItem(at: 1)
@@ -1334,6 +1463,51 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let login = controls(in: behaviorView).compactMap({ $0 as? NSButton })
                   .first(where: { $0.title == "Start at login and hide the macOS Dock" }),
               login.state == .off else { return false }
+        guard let toggle = controls(in: behaviorView).compactMap({ $0 as? NSButton })
+            .first(where: { $0.title == "Show window thumbnails on hover" }) else { return false }
+        let enabled = layout.windowThumbnails == true
+        toggle.performClick(nil)
+        guard layout.windowThumbnails == !enabled else { return false }
+        toggle.performClick(nil)
+        window.displayIfNeeded()
+        let sample: WindowThumbnail
+        if CGPreflightScreenCaptureAccess() {
+            var snapshots: [WindowThumbnail]?
+            let pid = ProcessInfo.processInfo.processIdentifier
+            thumbnailQueue.async {
+                let result = WindowThumbnail.snapshots(for: pid)
+                DispatchQueue.main.async { snapshots = result }
+            }
+            let deadline = Date(timeIntervalSinceNow: 5)
+            while snapshots == nil && Date() < deadline {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            }
+            guard let preview = snapshots?.first, preview.image.size.width <= 352, preview.image.size.height <= 216 else {
+                fputs("Unable to capture the Preferences test window.\n", stderr)
+                return false
+            }
+            sample = preview
+            print("Captured Preferences with a desktop-independent window filter.")
+        } else {
+            print("Screen Recording unavailable. Using a thumbnail layout fixture.")
+            sample = WindowThumbnail(title: "Fixture", bounds: window.frame, image: NSImage(size: NSSize(width: 176, height: 108)))
+        }
+        var selected = false
+        let strip = ThumbnailStrip(windows: [sample, sample], appName: "Fixture", available: 320) { _ in
+            selected = true
+        }
+        let tileFrame = NSRect(x: 120, y: 6, width: 65, height: 72)
+        let popupFrame = strip.frame.offsetBy(dx: 0, dy: 92)
+        for y in 78...110 {
+            guard ThumbnailStrip.containsPointer(NSPoint(x: 150, y: y), popup: popupFrame, tile: tileFrame) else {
+                return false
+            }
+        }
+        guard !ThumbnailStrip.containsPointer(NSPoint(x: 150, y: 45), popup: popupFrame, tile: tileFrame),
+              strip.frame.width == 320, let button = controls(in: strip).compactMap({ $0 as? NSButton }).first else { return false }
+        button.performClick(nil)
+        guard selected else { return false }
+        print("Verified window thumbnail sizing and selection.")
         let layoutTab = tabs.tabViewItem(at: 2)
         tabs.selectTabViewItem(layoutTab)
         guard let layoutView = layoutTab.view,
@@ -1591,6 +1765,7 @@ final class DockController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             appearance.transparency = 90
             appearance.iconPadding = 0
             appearance.iconSize = 90
+            appearance.itemSpacing = 12
             layout.dockPreferences = appearance
             render(on: screen)
             guard hasGroups([first, second]),
